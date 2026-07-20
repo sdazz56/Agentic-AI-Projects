@@ -1,0 +1,65 @@
+{
+  "version": "1.0",
+  "description": "Accuracy evaluation test cases for the Legal Subsumption Engine",
+  "thresholds": {
+    "verdict_accuracy_min": 0.80,
+    "norm_recall_at_5_min": 0.70,
+    "critic_score_min": 65
+  },
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "category": "Schuldnerverzug",
+      "sachverhalt": "Schuldner S hat eine fällige Zahlungspflicht von EUR 5.000. Gläubiger G hat S am 15.02.2024 gemahnt. S hat bis heute nicht gezahlt.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§286", "§286_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "Classic Verzug case — all elements should be found"
+    },
+    {
+      "id": "TC-002",
+      "category": "Verzugszinsen",
+      "sachverhalt": "Unternehmer U schuldet Unternehmen X EUR 20.000. Die Zahlung ist überfällig. Gilt der erhöhte Zinssatz aus § 288 Abs. 2?",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§288", "§288_Abs2"],
+      "expected_concept_types": ["Rechtsfolge"],
+      "notes": "B2B transaction — should trigger § 288 Abs. 2 (9% / 11% depending on version)"
+    },
+    {
+      "id": "TC-003",
+      "category": "Vertraglicher Schadensersatz",
+      "sachverhalt": "Dienstleister D verletzt eine Leistungspflicht aus dem Vertrag mit Auftraggeber A. A erleidet EUR 8.000 Schaden.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§280", "§280_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal", "Rechtsfolge"],
+      "notes": "§ 280 I BGB — Pflichtverletzung + Schaden + Vertretenmüssen"
+    },
+    {
+      "id": "TC-004",
+      "category": "Deliktischer Schadensersatz",
+      "sachverhalt": "Fahrerin F beschädigt fahrlässig das Fahrzeug von Eigentümer E. E hat EUR 3.200 Reparaturkosten.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§823", "§823_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "§ 823 I BGB — Eigentumsverletzung durch Fahrlässigkeit"
+    },
+    {
+      "id": "TC-005",
+      "category": "Kein Verzug — Vertretenmüssen",
+      "sachverhalt": "Schuldnerin S kann wegen höherer Gewalt (Naturkatastrophe) ihre Leistung nicht erbringen. Gläubiger G verlangt Verzugszinsen.",
+      "expected_verdict": "Nein",
+      "expected_norms": ["§286_Abs4"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "§ 286 IV — no Verzug if Schuldner cannot be blamed"
+    },
+    {
+      "id": "TC-006",
+      "category": "Treu und Glauben",
+      "sachverhalt": "Vertragspartner V möchte wissen, ob der Grundsatz von Treu und Glauben auf sein Schuldverhältnis Anwendung findet.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§242", "§242_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "§ 242 BGB — Treu und Glauben applies to all obligations"
+    }
+  ]
+}

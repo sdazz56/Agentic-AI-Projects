@@ -1,0 +1,102 @@
+# ============================================================
+#  Legal Agent System — Task Definitions
+#  Defines the four pipeline stages and their parameters.
+# ============================================================
+
+pipeline:
+  name: "Legal Knowledge Extraction Pipeline"
+  version: "1.0.0"
+  description: >
+    Full pipeline from raw legal text → structured knowledge graph →
+    concept extraction → norm matching → subsumption verdict.
+
+stages:
+
+  stage_1_ingestion:
+    name: "Digital Twin — Ingestion & Parsing"
+    agent: extractor_agent
+    description: >
+      Scrape or load a legal document and build the Structural Tree.
+      Every sentence receives a machine-readable ID in the graph.
+    inputs:
+      - raw_text: "str — raw legal text or PDF path"
+      - version_tag: "str — e.g. 'v1', 'v2', '2019-01-01'"
+    outputs:
+      - structural_nodes: "List[StructuralNode]"
+      - hierarchy_tree: "Dict — nested JSON tree"
+    chunking:
+      strategy: "recursive_paragraph"
+      max_chunk_tokens: 512
+      overlap_tokens: 64
+    retry_policy:
+      max_retries: 3
+      backoff_seconds: 2
+
+  stage_2_enrichment:
+    name: "Semantic Enrichment — Concept Extraction"
+    agent: concept_extractor_agent
+    description: >
+      LLM-agents extract Tatbestandsmerkmale and Rechtsfolge from each
+      structural node, turning dead text into a Living Knowledge Graph.
+    inputs:
+      - structural_nodes: "List[StructuralNode] from stage_1"
+    outputs:
+      - concept_nodes: "List[ConceptNode]"
+      - cross_references: "List[CrossReference]"
+    embedding:
+      model: "text-embedding-3-small"
+      dimensions: 1536
+      batch_size: 32
+    vector_db:
+      collection: "legal_concepts"
+      distance_metric: "cosine"
+
+  stage_3_versioning:
+    name: "Legal Time Machine — Version Control"
+    agent: versioning_agent
+    description: >
+      Compare law versions. Update the Knowledge Graph only for changed
+      sections, preserving historical snapshots for Legal Time Travel.
+    inputs:
+      - nodes_v1: "List[StructuralNode] — previous version"
+      - nodes_v2: "List[StructuralNode] — new version"
+    outputs:
+      - diff_report: "VersionDiff"
+      - update_plan: "List[GraphUpdateOp]"
+    diff_strategy:
+      algorithm: "myers_diff"
+      granularity: "sentence"  # or "absatz" or "paragraph"
+      semantic_threshold: 0.92  # cosine similarity below this = "changed"
+
+  stage_4_subsumption:
+    name: "Automated Subsumption — Decision Engine"
+    agent: norm_matcher_agent
+    critic: critic_agent
+    description: >
+      User submits a Sachverhalt (fact pattern). Agents retrieve relevant
+      norms via hybrid BM25+vector search, then apply Hierarchical
+      Subsumption to produce an auditable verdict.
+    inputs:
+      - sachverhalt: "str — user's fact pattern"
+      - target_date: "str — date for Legal Time Travel (optional)"
+      - top_k_norms: 10
+    outputs:
+      - subsumption_result: "SubsumptionResult"
+      - critic_report: "CriticReport"
+    retrieval:
+      strategy: "hybrid"
+      bm25_weight: 0.4
+      vector_weight: 0.6
+      rerank: true
+      rerank_model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+evals:
+  accuracy_threshold: 0.85
+  critic_score_threshold: 75
+  test_cases_path: "evals/test_cases.json"
+  metrics:
+    - norm_retrieval_recall@5
+    - norm_retrieval_precision@5
+    - subsumption_correctness
+    - critic_score_avg
+    - verdict_accuracy

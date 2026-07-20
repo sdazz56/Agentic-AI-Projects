@@ -1,0 +1,3950 @@
+app_test.py:
+<code>
+"""
+Agentic Legal Knowledge Extraction System — Demo App
+"""
+
+import streamlit as st
+import json
+import time
+import random
+from streamlit_agraph import agraph, Node, Edge, Config
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Page config
+# ─────────────────────────────────────────────────────────────────────────────
+st.set_page_config(
+    page_title="LexGraph · Agentic Legal KG",
+    page_icon="⚖️",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CSS — dark legal aesthetic, monospace accents, amber highlights
+# ─────────────────────────────────────────────────────────────────────────────
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+:root {
+    --bg-primary:   #0d1117;
+    --bg-card:      #161b22;
+    --bg-card2:     #1c2333;
+    --border:       #30363d;
+    --accent-gold:  #d4a017;
+    --accent-blue:  #58a6ff;
+    --accent-green: #3fb950;
+    --accent-red:   #f85149;
+    --accent-purple:#bc8cff;
+    --text-primary: #e6edf3;
+    --text-muted:   #8b949e;
+    --font-display: 'Playfair Display', serif;
+    --font-mono:    'IBM Plex Mono', monospace;
+    --font-sans:    'IBM Plex Sans', sans-serif;
+}
+
+html, body, [class*="css"] {
+    font-family: var(--font-sans);
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+/* Hide Streamlit chrome */
+#MainMenu, footer, header { visibility: hidden; }
+.block-container { padding: 1.5rem 2rem 2rem; max-width: 1400px; }
+
+/* ── App header ── */
+.app-header {
+    display: flex; align-items: baseline; gap: 1rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem; margin-bottom: 1.5rem;
+}
+.app-title {
+    font-family: var(--font-display);
+    font-size: 2rem; color: var(--accent-gold); letter-spacing: 0.02em;
+}
+.app-subtitle { font-size: 0.85rem; color: var(--text-muted); font-family: var(--font-mono); }
+
+/* ── Tab bar ── */
+.stTabs [data-baseweb="tab-list"] {
+    background: var(--bg-card); border-radius: 8px; padding: 4px;
+    gap: 4px; border: 1px solid var(--border);
+}
+.stTabs [data-baseweb="tab"] {
+    background: transparent; border-radius: 6px;
+    color: var(--text-muted); font-family: var(--font-mono);
+    font-size: 0.8rem; padding: 6px 18px;
+    border: none !important;
+}
+.stTabs [aria-selected="true"] {
+    background: var(--accent-gold) !important;
+    color: #0d1117 !important; font-weight: 600;
+}
+.stTabs [data-baseweb="tab-panel"] { padding-top: 1.2rem; }
+
+/* ── Cards ── */
+.card {
+    background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 10px; padding: 1.2rem 1.4rem; margin-bottom: 1rem;
+}
+.card-title {
+    font-family: var(--font-mono); font-size: 0.72rem;
+    letter-spacing: 0.12em; color: var(--accent-gold);
+    text-transform: uppercase; margin-bottom: 0.5rem;
+}
+
+/* ── Status pills ── */
+.pill {
+    display: inline-block; padding: 2px 10px; border-radius: 20px;
+    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600;
+}
+.pill-green  { background: #1a3a20; color: var(--accent-green); border: 1px solid #2d6a3a; }
+.pill-amber  { background: #3a2800; color: var(--accent-gold);  border: 1px solid #6a4a00; }
+.pill-blue   { background: #0d2040; color: var(--accent-blue);  border: 1px solid #1a4080; }
+.pill-red    { background: #3a0d0d; color: var(--accent-red);   border: 1px solid #6a1a1a; }
+.pill-purple { background: #1f1040; color: var(--accent-purple);border: 1px solid #3a2080; }
+
+/* ── Diff view ── */
+.diff-block { font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.8; }
+.diff-add   { background: #122318; color: #56d364; padding: 0 4px; border-radius: 3px; border-left: 3px solid #3fb950; padding-left: 8px; display: block; }
+.diff-del   { background: #2d1117; color: #ff7b72; padding: 0 4px; border-radius: 3px; border-left: 3px solid #f85149; padding-left: 8px; display: block; }
+.diff-ctx   { color: var(--text-muted); padding-left: 11px; display: block; }
+
+/* ── Tree nodes ── */
+.tree-node {
+    cursor: pointer; padding: 5px 10px; border-radius: 6px;
+    font-family: var(--font-mono); font-size: 0.82rem;
+    border: 1px solid var(--border); background: var(--bg-card2);
+    margin: 2px 0; transition: all 0.15s;
+}
+.tree-node:hover { border-color: var(--accent-gold); color: var(--accent-gold); }
+.tree-node-selected { border-color: var(--accent-gold) !important; color: var(--accent-gold) !important; background: #1f1800 !important; }
+
+/* ── Score bar ── */
+.score-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.score-label { font-family: var(--font-mono); font-size: 0.78rem; min-width: 120px; color: var(--text-muted); }
+.score-bar-bg { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.score-bar-fill { height: 100%; border-radius: 4px; }
+.score-val { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text-primary); min-width: 40px; text-align: right; }
+
+/* ── Subsumption chain ── */
+.sub-step {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 10px 14px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg-card2);
+    margin-bottom: 8px;
+}
+.sub-step-icon { font-size: 1.1rem; margin-top: 2px; }
+.sub-step-label { font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-muted); }
+.sub-step-content { font-size: 0.88rem; }
+
+/* ── Verdict box ── */
+.verdict-box {
+    border: 2px solid var(--accent-gold); background: #1a1400;
+    border-radius: 10px; padding: 1.2rem 1.6rem; margin-top: 1rem;
+}
+.verdict-label { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.15em; color: var(--accent-gold); }
+.verdict-text { font-size: 1.05rem; font-weight: 600; margin-top: 4px; }
+
+/* ── Traceability log ── */
+.trace-log {
+    background: var(--bg-primary); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 14px;
+    font-family: var(--font-mono); font-size: 0.75rem;
+    color: var(--text-muted); line-height: 1.9;
+}
+.trace-entry { display: flex; gap: 10px; }
+.trace-ts { color: var(--accent-blue); min-width: 85px; }
+.trace-agent { color: var(--accent-gold); min-width: 90px; }
+
+/* ── Source status row ── */
+.source-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 0; border-bottom: 1px solid var(--border);
+    font-size: 0.88rem;
+}
+.source-name { font-weight: 500; }
+.source-meta { font-family: var(--font-mono); font-size: 0.75rem; color: var(--text-muted); }
+
+/* ── Metric card ── */
+.metric-mini { text-align: center; }
+.metric-num { font-family: var(--font-display); font-size: 2rem; color: var(--accent-gold); }
+.metric-lbl { font-family: var(--font-mono); font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
+
+/* ── Streamlit overrides ── */
+.stTextArea textarea, .stTextInput input {
+    background: var(--bg-card) !important; border: 1px solid var(--border) !important;
+    color: var(--text-primary) !important; font-family: var(--font-mono) !important;
+    border-radius: 8px !important;
+}
+.stTextArea textarea:focus, .stTextInput input:focus {
+    border-color: var(--accent-gold) !important; box-shadow: 0 0 0 2px #d4a01730 !important;
+}
+.stButton > button {
+    background: var(--accent-gold) !important; color: #0d1117 !important;
+    border: none !important; font-family: var(--font-mono) !important;
+    font-weight: 600 !important; border-radius: 6px !important;
+    font-size: 0.82rem !important; padding: 8px 20px !important;
+}
+.stButton > button:hover { filter: brightness(1.1) !important; }
+.stSelectbox > div { background: var(--bg-card) !important; }
+div[data-testid="stExpanderHeader"] {
+    font-family: var(--font-mono); font-size: 0.82rem; color: var(--text-muted);
+}
+</style>
+""", unsafe_allow_html=True)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Mock data — Zero-latency graph, laws, norms
+# ─────────────────────────────────────────────────────────────────────────────
+
+LAW_TREE = {
+    "id": "BGB",
+    "label": "BGB — Bürgerliches Gesetzbuch",
+    "type": "Gesetz",
+    "children": [
+        {
+            "id": "BGB_823",
+            "label": "§ 823 BGB — Schadensersatzpflicht",
+            "type": "Paragraph",
+            "children": [
+                {
+                    "id": "BGB_823_1",
+                    "label": "§ 823 Abs. 1",
+                    "type": "Absatz",
+                    "children": [
+                        {"id": "BGB_823_1_S1", "label": "Satz 1", "type": "Satz",
+                         "text": "Wer vorsätzlich oder fahrlässig das Leben, den Körper, die Gesundheit, die Freiheit, das Eigentum oder ein sonstiges Recht eines anderen widerrechtlich verletzt, ist dem anderen zum Ersatz des daraus entstehenden Schadens verpflichtet."},
+                    ]
+                },
+                {
+                    "id": "BGB_823_2",
+                    "label": "§ 823 Abs. 2",
+                    "type": "Absatz",
+                    "children": [
+                        {"id": "BGB_823_2_S1", "label": "Satz 1", "type": "Satz",
+                         "text": "Die gleiche Verpflichtung trifft denjenigen, welcher gegen ein den Schutz eines anderen bezweckendes Gesetz verstößt."},
+                    ]
+                },
+            ]
+        },
+        {
+            "id": "BGB_985",
+            "label": "§ 985 BGB — Herausgabeanspruch",
+            "type": "Paragraph",
+            "children": [
+                {
+                    "id": "BGB_985_1",
+                    "label": "§ 985 Abs. 1",
+                    "type": "Absatz",
+                    "children": [
+                        {"id": "BGB_985_1_S1", "label": "Satz 1", "type": "Satz",
+                         "text": "Der Eigentümer kann von dem Besitzer die Herausgabe der Sache verlangen."},
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "BGB_280",
+            "label": "§ 280 BGB — Schadensersatz wegen Pflichtverletzung",
+            "type": "Paragraph",
+            "children": [
+                {
+                    "id": "BGB_280_1",
+                    "label": "§ 280 Abs. 1",
+                    "type": "Absatz",
+                    "children": [
+                        {"id": "BGB_280_1_S1", "label": "Satz 1", "type": "Satz",
+                         "text": "Verletzt der Schuldner eine Pflicht aus dem Schuldverhältnis, so kann der Gläubiger Ersatz des hierdurch entstehenden Schadens verlangen."},
+                        {"id": "BGB_280_1_S2", "label": "Satz 2", "type": "Satz",
+                         "text": "Dies gilt nicht, wenn der Schuldner die Pflichtverletzung nicht zu vertreten hat."},
+                    ]
+                }
+            ]
+        },
+    ]
+}
+
+SOURCES = [
+    {"name": "Bundesgesetzblatt (BGBL)", "status": "LIVE", "last_check": "08.05.2026 09:14", "version": "v2026.04", "changes": 3},
+    {"name": "juris Rechtsdatenbank",    "status": "LIVE", "last_check": "08.05.2026 09:14", "version": "v2026.03", "changes": 1},
+    {"name": "EUR-Lex (EU Law)",         "status": "PENDING", "last_check": "08.05.2026 08:55", "version": "v2026.04", "changes": 7},
+    {"name": "LandesrechtBW",            "status": "LIVE",  "last_check": "08.05.2026 09:14", "version": "v2026.02", "changes": 0},
+]
+
+DIFF_DATA = {
+    "title": "§ 823 BGB · Law v1 → v2",
+    "lines": [
+        ("ctx", "Wer vorsätzlich oder fahrlässig das Leben, den Körper,"),
+        ("ctx", "die Gesundheit, die Freiheit, das Eigentum oder ein"),
+        ("del", "sonstiges Recht eines anderen widerrechtlich verletzt,"),
+        ("add", "sonstiges absolutes Recht eines anderen widerrechtlich"),
+        ("add", "verletzt (einschließlich digitaler Vermögenswerte),"),
+        ("ctx", "ist dem anderen zum Ersatz des daraus entstehenden"),
+        ("ctx", "Schadens verpflichtet."),
+    ]
+}
+
+KG_NODES_DATA = [
+    # Central concepts
+    {"id": "rb1", "label": "Schadensersatz", "type": "Rechtsbegriff", "size": 28},
+    {"id": "rb2", "label": "Eigentum",       "type": "Rechtsbegriff", "size": 22},
+    {"id": "rb3", "label": "Fahrlässigkeit", "type": "Rechtsbegriff", "size": 22},
+    {"id": "rb4", "label": "Pflichtverletzung","type": "Rechtsbegriff","size": 20},
+    # Tatbestandsmerkmale
+    {"id": "tm1", "label": "Vorsatz / Fahrlässigkeit", "type": "Tatbestandsmerkmal", "size": 18},
+    {"id": "tm2", "label": "Rechtsgutsverletzung",     "type": "Tatbestandsmerkmal", "size": 18},
+    {"id": "tm3", "label": "Widerrechtlichkeit",       "type": "Tatbestandsmerkmal", "size": 16},
+    {"id": "tm4", "label": "Kausalität",               "type": "Tatbestandsmerkmal", "size": 16},
+    {"id": "tm5", "label": "Schuldverhältnis",         "type": "Tatbestandsmerkmal", "size": 16},
+    # Rechtsfolgen
+    {"id": "rf1", "label": "Schadensersatzanspruch", "type": "Rechtsfolge", "size": 20},
+    {"id": "rf2", "label": "Herausgabeanspruch",     "type": "Rechtsfolge", "size": 18},
+    {"id": "rf3", "label": "Naturalrestitution",     "type": "Rechtsfolge", "size": 15},
+    # Normen
+    {"id": "n823", "label": "§ 823 BGB", "type": "Norm", "size": 24},
+    {"id": "n985", "label": "§ 985 BGB", "type": "Norm", "size": 20},
+    {"id": "n280", "label": "§ 280 BGB", "type": "Norm", "size": 20},
+]
+
+KG_EDGES_DATA = [
+    ("n823","tm1","requires"), ("n823","tm2","requires"), ("n823","tm3","requires"),
+    ("n823","tm4","requires"), ("n823","rf1","triggers"),
+    ("n280","tm5","requires"), ("n280","tm4","requires"), ("n280","rf1","triggers"),
+    ("n985","rb2","involves"), ("n985","rf2","triggers"),
+    ("tm1","rb3","instance_of"), ("tm2","rb2","involves"),
+    ("rb4","tm5","part_of"), ("rf1","rf3","sub_type"),
+    ("rb1","rf1","realizes"), ("n823","rb1","relates"),
+    ("n280","rb4","relates"),
+]
+
+NORMS_DB = [
+    {
+        "id": "n823", "ref": "§ 823 Abs. 1 BGB",
+        "text": "Wer vorsätzlich oder fahrlässig das Leben, den Körper, die Gesundheit, die Freiheit, das Eigentum oder ein sonstiges Recht eines anderen widerrechtlich verletzt, ist dem anderen zum Ersatz des daraus entstehenden Schadens verpflichtet.",
+        "type": "Hauptnorm", "parent": None,
+        "keywords": ["Körperverletzung", "Eigentumsverletzung", "Schadensersatz", "Fahrlässigkeit", "Vorsatz", "Rechtsgut", "Verletzung", "Widerrechtlich"]
+    },
+    {
+        "id": "n823_2", "ref": "§ 823 Abs. 2 BGB",
+        "text": "Die gleiche Verpflichtung trifft denjenigen, welcher gegen ein den Schutz eines anderen bezweckendes Gesetz verstößt.",
+        "type": "Ausgangsnorm", "parent": "n823",
+        "keywords": ["Schutzgesetz", "Verstoß", "Verpflichtung", "Schutz"]
+    },
+    {
+        "id": "n280", "ref": "§ 280 Abs. 1 BGB",
+        "text": "Verletzt der Schuldner eine Pflicht aus dem Schuldverhältnis, so kann der Gläubiger Ersatz des hierdurch entstehenden Schadens verlangen.",
+        "type": "Hauptnorm", "parent": None,
+        "keywords": ["Pflichtverletzung", "Schuldverhältnis", "Schadensersatz", "Gläubiger", "Schuldner", "Vertrag"]
+    },
+    {
+        "id": "n985", "ref": "§ 985 BGB",
+        "text": "Der Eigentümer kann von dem Besitzer die Herausgabe der Sache verlangen.",
+        "type": "Hauptnorm", "parent": None,
+        "keywords": ["Eigentümer", "Besitzer", "Herausgabe", "Sache", "Besitz", "Eigentum"]
+    },
+    {
+        "id": "n249", "ref": "§ 249 BGB (Naturalrestitution)",
+        "text": "Wer zum Schadensersatz verpflichtet ist, hat den Zustand herzustellen, der bestehen würde, wenn der zum Ersatz verpflichtende Umstand nicht eingetreten wäre.",
+        "type": "Ausgangsnorm", "parent": "n823",
+        "keywords": ["Naturalrestitution", "Schadensersatz", "Wiederherstellung", "Zustand"]
+    },
+]
+
+TYPE_COLORS = {
+    "Rechtsbegriff":     "#58a6ff",
+    "Tatbestandsmerkmal":"#3fb950",
+    "Rechtsfolge":       "#d4a017",
+    "Norm":              "#bc8cff",
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Helper utilities
+# ─────────────────────────────────────────────────────────────────────────────
+
+def bm25_score(query: str, doc_keywords: list[str]) -> float:
+    """Simple keyword overlap BM25 approximation for demo."""
+    q_terms = set(query.lower().split())
+    hits = sum(1 for k in doc_keywords if any(t in k.lower() for t in q_terms))
+    return round(min(hits / max(len(doc_keywords), 1) * 1.4, 1.0), 2)
+
+def vector_score(query: str, norm_text: str) -> float:
+    """Simulated cosine similarity based on character overlap."""
+    q_chars = set(query.lower())
+    t_chars = set(norm_text.lower())
+    overlap = len(q_chars & t_chars) / max(len(q_chars | t_chars), 1)
+    # Add domain-specific boost
+    legal_boosts = {
+        "schaden": 0.12, "verletz": 0.10, "eigentu": 0.10,
+        "herausgab": 0.08, "pflicht": 0.09, "fahrl": 0.08
+    }
+    boost = sum(b for k, b in legal_boosts.items() if k in query.lower() and k in norm_text.lower())
+    return round(min(overlap * 3.2 + boost, 1.0), 2)
+
+def combined_score(bm, vec):
+    return round(0.45 * bm + 0.55 * vec, 2)
+
+def retrieve_norms(query: str):
+    results = []
+    for norm in NORMS_DB:
+        bm = bm25_score(query, norm["keywords"])
+        vec = vector_score(query, norm["text"])
+        cs = combined_score(bm, vec)
+        results.append({**norm, "bm25": bm, "vector": vec, "combined": cs})
+    return sorted(results, key=lambda x: x["combined"], reverse=True)
+
+def build_subsumption_chain(top_norm):
+    chain = []
+    # Leaf norms (Ausgangsnorm)
+    leaves = [n for n in NORMS_DB if n["parent"] == top_norm["id"]]
+    for leaf in leaves[:2]:
+        chain.append({"level": "Ausgangsnorm", "ref": leaf["ref"], "text": leaf["text"][:100] + "…",
+                       "icon": "🔍", "color": "blue"})
+    chain.append({"level": "Hauptnorm", "ref": top_norm["ref"], "text": top_norm["text"][:120] + "…",
+                   "icon": "⚖️", "color": "gold"})
+    return chain
+
+def critic_review(query: str, norm: dict) -> dict:
+    """Simulated Critic/Reviewer agent output."""
+    score = norm["combined"]
+    if score >= 0.5:
+        verdict = "CONFIRMED"
+        reasoning = f"The retrieved norm '{norm['ref']}' directly addresses the key legal elements present in the submitted facts. Tatbestandsmerkmale match confirmed."
+        confidence = round(0.72 + score * 0.25, 2)
+    elif score >= 0.3:
+        verdict = "PARTIAL"
+        reasoning = f"'{norm['ref']}' partially applies. Some Tatbestandsmerkmale are present but the Kausalitätskette requires further scrutiny. Ermessen applies."
+        confidence = round(0.45 + score * 0.2, 2)
+    else:
+        verdict = "REJECTED"
+        reasoning = f"Insufficient overlap between submitted facts and the legal conditions of '{norm['ref']}'. Alternative norms should be explored."
+        confidence = round(0.2 + score * 0.1, 2)
+    return {"verdict": verdict, "reasoning": reasoning, "confidence": min(confidence, 0.99)}
+
+# ─────────────────────────────────────────────────────────────────────────────
+# App header
+# ─────────────────────────────────────────────────────────────────────────────
+st.markdown("""
+<div class="app-header">
+  <span class="app-title">⚖ LexGraph</span>
+  <span class="app-subtitle">Agentic Legal Knowledge Extraction · Demo v2.1</span>
+</div>
+""", unsafe_allow_html=True)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tab navigation
+# ─────────────────────────────────────────────────────────────────────────────
+tab1, tab2, tab3, tab4 = st.tabs([
+    "📥  Ingestion Dashboard",
+    "🌲  Structural Explorer",
+    "🕸  Knowledge Graph",
+    "🔎  Norm-Matching Sandbox",
+])
+
+# ═════════════════════════════════════════════════════════════════════════════
+# TAB 1 — Ingestion Dashboard
+# ═════════════════════════════════════════════════════════════════════════════
+with tab1:
+    col_left, col_right = st.columns([1, 1], gap="large")
+
+    with col_left:
+        # Source polling
+        st.markdown('<div class="card-title">Source Polling Status</div>', unsafe_allow_html=True)
+        for src in SOURCES:
+            pill_cls = "pill-green" if src["status"] == "LIVE" else "pill-amber"
+            chg_badge = f'<span class="pill pill-blue">{src["changes"]} Δ</span>' if src["changes"] else '<span class="pill pill-green">no changes</span>'
+            st.markdown(f"""
+<div class="source-row">
+  <div>
+    <div class="source-name">{src["name"]}</div>
+    <div class="source-meta">Last: {src["last_check"]} · {src["version"]}</div>
+  </div>
+  <div style="display:flex;gap:6px;align-items:center">
+    {chg_badge}
+    <span class="pill {pill_cls}">{src["status"]}</span>
+  </div>
+</div>""", unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # Ingestion metrics
+        st.markdown('<div class="card-title">Pipeline Metrics</div>', unsafe_allow_html=True)
+        m1, m2, m3, m4 = st.columns(4)
+        for col, num, lbl in [
+            (m1, "2,847", "Norms Indexed"),
+            (m2, "142",   "Paragraphen"),
+            (m3, "11",    "Updates Today"),
+            (m4, "99.2%", "Parse Success"),
+        ]:
+            col.markdown(f'<div class="metric-mini"><div class="metric-num">{num}</div><div class="metric-lbl">{lbl}</div></div>', unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # Version check
+        st.markdown('<div class="card-title">Version Check Queue</div>', unsafe_allow_html=True)
+        for ref, ts, status_cls, status_txt in [
+            ("§ 823 BGB",  "09:14:02", "pill-amber",  "DIFF DETECTED"),
+            ("§ 280 BGB",  "09:14:05", "pill-green",  "UP TO DATE"),
+            ("§ 985 BGB",  "09:14:07", "pill-green",  "UP TO DATE"),
+            ("DSGVO Art.6","09:13:51", "pill-amber",  "DIFF DETECTED"),
+            ("HGB § 343",  "09:13:44", "pill-blue",   "QUEUED"),
+        ]:
+            st.markdown(f"""
+<div class="source-row">
+  <div>
+    <span style="font-family:var(--font-mono);font-size:0.85rem;">{ref}</span>
+    <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--text-muted);margin-left:10px;">{ts}</span>
+  </div>
+  <span class="pill {status_cls}">{status_txt}</span>
+</div>""", unsafe_allow_html=True)
+
+    with col_right:
+        st.markdown('<div class="card-title">⏱ Legal Time Travel — Diff View</div>', unsafe_allow_html=True)
+        st.markdown(f"""
+<div class="card">
+  <div style="font-family:var(--font-mono);font-size:0.7rem;color:var(--text-muted);margin-bottom:10px;">
+    {DIFF_DATA["title"]} &nbsp;·&nbsp;
+    <span class="pill pill-red">- 1 line removed</span>&nbsp;
+    <span class="pill pill-green">+ 2 lines added</span>
+  </div>
+  <div class="diff-block">""", unsafe_allow_html=True)
+
+        lines_html = ""
+        for kind, line in DIFF_DATA["lines"]:
+            prefix = "+" if kind == "add" else ("−" if kind == "del" else " ")
+            css = f"diff-{kind}"
+            lines_html += f'<span class="{css}">{prefix} {line}</span>'
+
+        st.markdown(lines_html + "</div></div>", unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="card-title">Graph Delta — What Changed?</div>', unsafe_allow_html=True)
+        st.markdown("""
+<div class="card">
+  <div style="font-size:0.88rem;line-height:2">
+    <div>🔴 <b>Node updated:</b> <span style="font-family:var(--font-mono);color:var(--accent-gold)">rb2 · Eigentum</span> — scope broadened to include digital assets</div>
+    <div>🟢 <b>Edge added:</b> <span style="font-family:var(--font-mono);color:var(--accent-gold)">n823 → rb2_digital</span> [involves]</div>
+    <div>⚪ <b>Nodes unchanged:</b> <span style="font-family:var(--font-mono);color:var(--text-muted)">tm1, tm3, tm4, rf1, rf3 (+38 more)</span></div>
+  </div>
+</div>""", unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="card-title">Traceability Log</div>', unsafe_allow_html=True)
+        st.markdown("""
+<div class="trace-log">
+  <div class="trace-entry"><span class="trace-ts">09:14:02</span><span class="trace-agent">PollerAgent</span><span>Fetched § 823 BGB from BGBL · SHA256: a3f1c…</span></div>
+  <div class="trace-entry"><span class="trace-ts">09:14:03</span><span class="trace-agent">DiffAgent</span><span>Computed textual diff · 2 insertions, 1 deletion detected</span></div>
+  <div class="trace-entry"><span class="trace-ts">09:14:04</span><span class="trace-agent">ParserAgent</span><span>Re-parsed affected Absatz · 3 nodes flagged for update</span></div>
+  <div class="trace-entry"><span class="trace-ts">09:14:05</span><span class="trace-agent">ReviewerAgent</span><span>Critic confirmed: semantic change in Eigentumsbegriff scope</span></div>
+  <div class="trace-entry"><span class="trace-ts">09:14:06</span><span class="trace-agent">GraphWriter</span><span>Neo4j: MERGE node rb2_digital, CREATE edge n823-[:involves]->rb2_digital</span></div>
+</div>""", unsafe_allow_html=True)
+
+# ═════════════════════════════════════════════════════════════════════════════
+# TAB 2 — Structural Explorer
+# ═════════════════════════════════════════════════════════════════════════════
+with tab2:
+    st.markdown('<div class="card-title">Hierarchical Law Structure — BGB (Excerpt)</div>', unsafe_allow_html=True)
+    st.markdown('<div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted);margin-bottom:1rem;">Click any node to inspect its raw text · Gesetz → Paragraph → Absatz → Satz</div>', unsafe_allow_html=True)
+
+    if "selected_node" not in st.session_state:
+        st.session_state.selected_node = None
+
+    col_tree, col_detail = st.columns([1, 1.2], gap="large")
+
+    with col_tree:
+        type_icons = {"Gesetz": "📚", "Paragraph": "§", "Absatz": "¶", "Satz": "✦"}
+        type_colors_tree = {"Gesetz": "var(--accent-gold)", "Paragraph": "var(--accent-blue)",
+                            "Absatz": "var(--accent-green)", "Satz": "var(--accent-purple)"}
+
+        def render_tree(node, depth=0):
+            indent = depth * 22
+            icon = type_icons.get(node["type"], "•")
+            color = type_colors_tree.get(node["type"], "var(--text-primary)")
+            is_sel = st.session_state.selected_node == node["id"]
+            sel_cls = "tree-node-selected" if is_sel else ""
+
+            btn_label = f"{'  ' * depth}{icon}  {node['label']}"
+            if st.button(btn_label, key=f"btn_{node['id']}"):
+                st.session_state.selected_node = node["id"]
+                st.rerun()
+
+            for child in node.get("children", []):
+                render_tree(child, depth + 1)
+
+        render_tree(LAW_TREE)
+
+    with col_detail:
+        # Find selected node text
+        def find_node(node, nid):
+            if node["id"] == nid:
+                return node
+            for c in node.get("children", []):
+                res = find_node(c, nid)
+                if res:
+                    return res
+            return None
+
+        if st.session_state.selected_node:
+            found = find_node(LAW_TREE, st.session_state.selected_node)
+            if found:
+                type_pill_map = {
+                    "Gesetz": "pill-gold", "Paragraph": "pill-blue",
+                    "Absatz": "pill-green", "Satz": "pill-purple"
+                }
+                pill_cls = {"Gesetz": "pill-amber", "Paragraph": "pill-blue",
+                            "Absatz": "pill-green", "Satz": "pill-purple"}.get(found["type"], "pill-blue")
+                st.markdown(f"""
+<div class="card">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+    <span class="pill {pill_cls}">{found["type"]}</span>
+    <span style="font-family:var(--font-mono);font-size:0.82rem;color:var(--text-muted);">{found["id"]}</span>
+  </div>
+  <div style="font-size:1rem;font-weight:600;margin-bottom:10px;">{found["label"]}</div>
+""", unsafe_allow_html=True)
+                if "text" in found:
+                    st.markdown(f"""
+  <div style="background:var(--bg-primary);border-left:3px solid var(--accent-gold);
+              padding:12px 16px;border-radius:0 6px 6px 0;font-size:0.9rem;line-height:1.75;
+              color:var(--text-primary);">
+    {found["text"]}
+  </div>""", unsafe_allow_html=True)
+                else:
+                    child_count = len(found.get("children", []))
+                    st.markdown(f"""
+  <div style="color:var(--text-muted);font-size:0.88rem;">
+    Contains <b style="color:var(--accent-gold)">{child_count}</b> sub-element(s).
+    Click a leaf node (Satz) to read the legal text.
+  </div>""", unsafe_allow_html=True)
+                st.markdown("</div>", unsafe_allow_html=True)
+        else:
+            st.markdown("""
+<div class="card" style="border-style:dashed;text-align:center;padding:3rem 2rem;">
+  <div style="font-size:2rem;margin-bottom:8px;">🌲</div>
+  <div style="font-family:var(--font-mono);font-size:0.82rem;color:var(--text-muted);">
+    Select a node from the tree<br>to inspect its legal text
+  </div>
+</div>""", unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="card-title">Hierarchy Legend</div>', unsafe_allow_html=True)
+        st.markdown("""
+<div class="card" style="display:flex;gap:20px;flex-wrap:wrap;">
+  <span><span class="pill pill-amber">Gesetz</span> <span style="font-size:0.8rem;color:var(--text-muted)"> — Entire law</span></span>
+  <span><span class="pill pill-blue">Paragraph</span> <span style="font-size:0.8rem;color:var(--text-muted)"> — Section (§)</span></span>
+  <span><span class="pill pill-green">Absatz</span> <span style="font-size:0.8rem;color:var(--text-muted)"> — Sub-section</span></span>
+  <span><span class="pill pill-purple">Satz</span> <span style="font-size:0.8rem;color:var(--text-muted)"> — Sentence (leaf)</span></span>
+</div>""", unsafe_allow_html=True)
+
+# ═════════════════════════════════════════════════════════════════════════════
+# TAB 3 — Knowledge Graph
+# ═════════════════════════════════════════════════════════════════════════════
+with tab3:
+    col_kg, col_legend = st.columns([3, 1], gap="large")
+
+    with col_legend:
+        st.markdown('<div class="card-title">Node Types</div>', unsafe_allow_html=True)
+        for ntype, color in TYPE_COLORS.items():
+            st.markdown(f"""
+<div style="display:flex;align-items:center;gap:10px;margin:8px 0;">
+  <div style="width:14px;height:14px;border-radius:50%;background:{color};flex-shrink:0;"></div>
+  <span style="font-family:var(--font-mono);font-size:0.78rem;">{ntype}</span>
+</div>""", unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="card-title">Graph Stats</div>', unsafe_allow_html=True)
+        st.markdown(f"""
+<div style="font-family:var(--font-mono);font-size:0.78rem;line-height:2.2;color:var(--text-muted);">
+  Nodes: <b style="color:var(--text-primary)">{len(KG_NODES_DATA)}</b><br>
+  Edges: <b style="color:var(--text-primary)">{len(KG_EDGES_DATA)}</b><br>
+  Layers: <b style="color:var(--text-primary)">4</b><br>
+  Source: <b style="color:var(--accent-green)">Neo4j (mocked)</b>
+</div>""", unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="card-title">Filter by Type</div>', unsafe_allow_html=True)
+        show_norm = st.checkbox("Normen", value=True)
+        show_rb   = st.checkbox("Rechtsbegriffe", value=True)
+        show_tm   = st.checkbox("Tatbestandsmerkmale", value=True)
+        show_rf   = st.checkbox("Rechtsfolgen", value=True)
+
+        type_filter = set()
+        if show_norm: type_filter.add("Norm")
+        if show_rb:   type_filter.add("Rechtsbegriff")
+        if show_tm:   type_filter.add("Tatbestandsmerkmal")
+        if show_rf:   type_filter.add("Rechtsfolge")
+
+    with col_kg:
+        st.markdown('<div class="card-title">Concept Knowledge Graph — BGB Excerpt</div>', unsafe_allow_html=True)
+
+        filtered_nodes = [n for n in KG_NODES_DATA if n["type"] in type_filter]
+        filtered_ids   = {n["id"] for n in filtered_nodes}
+
+        nodes = [
+            Node(
+                id=n["id"],
+                label=n["label"],
+                size=n["size"],
+                color=TYPE_COLORS.get(n["type"], "#8b949e"),
+                font={"color": "#e6edf3", "size": 11, "face": "IBM Plex Mono"},
+            )
+            for n in filtered_nodes
+        ]
+        edges = [
+            Edge(source=e[0], target=e[1], label=e[2],
+                 color="#30363d", font={"color": "#8b949e", "size": 9})
+            for e in KG_EDGES_DATA
+            if e[0] in filtered_ids and e[1] in filtered_ids
+        ]
+
+        config = Config(
+            width=780, height=480,
+            directed=True,
+            physics=True,
+            hierarchical=False,
+            nodeHighlightBehavior=True,
+            highlightColor="#d4a017",
+            collapsible=False,
+            node={"labelProperty": "label"},
+            link={"labelProperty": "label", "renderLabel": True},
+        )
+
+        agraph(nodes=nodes, edges=edges, config=config)
+
+# ═════════════════════════════════════════════════════════════════════════════
+# TAB 4 — Norm-Matching Sandbox
+# ═════════════════════════════════════════════════════════════════════════════
+with tab4:
+    st.markdown('<div class="card-title">Case Facts Input</div>', unsafe_allow_html=True)
+
+    col_inp, col_ex = st.columns([2, 1], gap="large")
+    with col_inp:
+        user_facts = st.text_area(
+            "Enter case facts (Sachverhalt)",
+            value="Der Beklagte beschädigte vorsätzlich das Fahrzeug des Klägers beim Einparken und verursachte einen Schaden von 3.200 €. Der Kläger fordert Schadensersatz.",
+            height=110,
+            label_visibility="collapsed",
+        )
+    with col_ex:
+        st.markdown('<div style="font-family:var(--font-mono);font-size:0.75rem;color:var(--text-muted);line-height:1.8">Example scenarios:<br>→ Fahrzeugschaden + Vorsatz<br>→ Vertragliche Pflichtverletzung<br>→ Besitzentziehung</div>', unsafe_allow_html=True)
+
+    run_btn = st.button("⚡  Run Norm-Matching Pipeline")
+
+    if run_btn and user_facts.strip():
+        with st.spinner("Retrieving norms…"):
+            time.sleep(0.4)
+            results = retrieve_norms(user_facts)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        col_scores, col_sub = st.columns([1, 1], gap="large")
+
+        with col_scores:
+            st.markdown('<div class="card-title">Retrieval Scores — BM25 + Vector Search</div>', unsafe_allow_html=True)
+            for r in results:
+                pill_cls = "pill-green" if r["combined"] >= 0.5 else ("pill-amber" if r["combined"] >= 0.3 else "pill-red")
+                st.markdown(f"""
+<div class="card" style="margin-bottom:8px;padding:10px 14px;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <span style="font-family:var(--font-mono);font-size:0.82rem;font-weight:600;">{r["ref"]}</span>
+    <span class="pill {pill_cls}">Ø {r["combined"]:.2f}</span>
+  </div>
+  <div class="score-row">
+    <span class="score-label">BM25</span>
+    <div class="score-bar-bg"><div class="score-bar-fill" style="width:{r['bm25']*100:.0f}%;background:var(--accent-blue);"></div></div>
+    <span class="score-val">{r['bm25']:.2f}</span>
+  </div>
+  <div class="score-row">
+    <span class="score-label">Vector</span>
+    <div class="score-bar-bg"><div class="score-bar-fill" style="width:{r['vector']*100:.0f}%;background:var(--accent-green);"></div></div>
+    <span class="score-val">{r['vector']:.2f}</span>
+  </div>
+  <div style="font-size:0.78rem;color:var(--text-muted);margin-top:6px;line-height:1.5">{r['text'][:90]}…</div>
+</div>""", unsafe_allow_html=True)
+
+        with col_sub:
+            top = results[0]
+            st.markdown('<div class="card-title">Hierarchical Subsumption Chain</div>', unsafe_allow_html=True)
+            chain = build_subsumption_chain(top)
+            for i, step in enumerate(chain):
+                color_map = {"blue": "var(--accent-blue)", "gold": "var(--accent-gold)"}
+                c = color_map.get(step["color"], "var(--text-muted)")
+                st.markdown(f"""
+<div class="sub-step">
+  <div class="sub-step-icon">{step["icon"]}</div>
+  <div>
+    <div class="sub-step-label">{step["level"]}</div>
+    <div class="sub-step-content" style="font-family:var(--font-mono);font-size:0.82rem;color:{c};font-weight:600;">{step["ref"]}</div>
+    <div style="font-size:0.78rem;color:var(--text-muted);margin-top:3px;">{step["text"]}</div>
+  </div>
+</div>""", unsafe_allow_html=True)
+                if i < len(chain) - 1:
+                    st.markdown('<div style="text-align:center;color:var(--text-muted);font-size:1.2rem;margin:2px 0;">↓</div>', unsafe_allow_html=True)
+
+            # Verdict
+            critic = critic_review(user_facts, top)
+            verdict_color = {"CONFIRMED": "var(--accent-green)", "PARTIAL": "var(--accent-gold)", "REJECTED": "var(--accent-red)"}.get(critic["verdict"], "var(--text-muted)")
+            st.markdown(f"""
+<div class="verdict-box">
+  <div class="verdict-label">⚖ HAUPTNORM VERDICT</div>
+  <div class="verdict-text" style="color:{verdict_color};">{top["ref"]} — {critic["verdict"]}</div>
+  <div style="font-size:0.82rem;color:var(--text-muted);margin-top:8px;">{critic["reasoning"]}</div>
+  <div style="margin-top:8px;font-family:var(--font-mono);font-size:0.72rem;color:var(--text-muted);">
+    Critic confidence: <b style="color:{verdict_color}">{critic['confidence']*100:.0f}%</b>
+  </div>
+</div>""", unsafe_allow_html=True)
+
+        # ── Critic Agent Loop ──────────────────────────────────────────────
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="card-title">🤖 Reviewer / Critic Agent Loop</div>', unsafe_allow_html=True)
+        agent_logs = [
+            ("RetrieverAgent", "BM25 + vector retrieval complete · top-5 norms ranked"),
+            ("CriticAgent",    f"Reviewing top norm: {top['ref']} · combined score {top['combined']:.2f}"),
+            ("CriticAgent",    f"Verdict: {critic['verdict']} · confidence {critic['confidence']*100:.0f}%"),
+            ("ScorerAgent",    f"Hierarchical subsumption path computed · {len(chain)} steps"),
+            ("ErmessenCheck",  "Discretionary clause check: no Ermessen detected in primary norm"),
+        ]
+        log_html = '<div class="trace-log">'
+        for i, (agent, msg) in enumerate(agent_logs):
+            ts = f"09:15:{14+i:02d}"
+            log_html += f'<div class="trace-entry"><span class="trace-ts">{ts}</span><span class="trace-agent">{agent}</span><span>{msg}</span></div>'
+        log_html += "</div>"
+        st.markdown(log_html, unsafe_allow_html=True)
+
+        # ── Human-in-the-Loop Override ─────────────────────────────────────
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown('<div class="card-title">👤 Human-in-the-Loop — Traceability & Override</div>', unsafe_allow_html=True)
+        col_ov1, col_ov2 = st.columns([1, 1], gap="medium")
+        with col_ov1:
+            override_norm = st.selectbox(
+                "Override primary norm",
+                options=[n["ref"] for n in NORMS_DB],
+                index=[n["ref"] for n in NORMS_DB].index(top["ref"]) if top["ref"] in [n["ref"] for n in NORMS_DB] else 0
+            )
+        with col_ov2:
+            ermessen = st.selectbox("Ermessen (Discretionary) call", ["No Ermessen", "Intendiertes Ermessen", "Gerichtliches Ermessen", "Verwaltungsermessen"])
+        override_reason = st.text_input("Override justification (optional)", placeholder="e.g. Specialist review: §823 Abs.2 more applicable given Schutzgesetz violation…")
+        if st.button("✅  Confirm Override & Update Graph"):
+            st.success(f"Override logged · Primary norm set to **{override_norm}** · Ermessen: {ermessen}")
+            if override_reason:
+                st.markdown(f'<div class="trace-log"><div class="trace-entry"><span class="trace-ts">MANUAL</span><span class="trace-agent">HumanReview</span><span>{override_reason}</span></div></div>', unsafe_allow_html=True)
+</code>
+
+norm_matcher.py:
+<code>
+"""
+Norm Matcher Agent — Stage 4: Hierarchical Subsumption
+Retrieves relevant norms via BM25 + semantic search, then applies
+the German legal Syllogism (Obersatz → Definition → Subsumtion → Ergebnis).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from collections import Counter, defaultdict
+from typing import Any, Dict, List, Optional
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from state import ConceptNode, StructuralNode, SubsumptionResult
+
+
+
+# ─────────────────────────────────────────────
+#  BM25 Retriever
+# ─────────────────────────────────────────────
+
+class BM25Retriever:
+    """Lightweight BM25 implementation for German legal text."""
+
+    def __init__(self, nodes: List[StructuralNode], k1: float = 1.5, b: float = 0.75):
+        self.nodes = [n for n in nodes if n.node_type in {"Absatz", "Satz", "Paragraph"}]
+        self.k1 = k1
+        self.b = b
+        self._build_index()
+
+    def _tokenize(self, text: str) -> List[str]:
+        return re.findall(r"[a-zäöüß]+", text.lower())
+
+    def _build_index(self):
+        self.corpus = [self._tokenize(n.text) for n in self.nodes]
+        self.avgdl = sum(len(d) for d in self.corpus) / max(len(self.corpus), 1)
+
+        df: Dict[str, int] = defaultdict(int)
+        for doc in self.corpus:
+            for term in set(doc):
+                df[term] += 1
+
+        N = len(self.corpus)
+        self.idf: Dict[str, float] = {}
+        for term, freq in df.items():
+            self.idf[term] = math.log((N - freq + 0.5) / (freq + 0.5) + 1)
+
+    def search(self, query: str, top_k: int = 5) -> List[StructuralNode]:
+        q_terms = self._tokenize(query)
+        scores: List[float] = []
+        for doc_idx, doc in enumerate(self.corpus):
+            tf = Counter(doc)
+            dl = len(doc)
+            score = 0.0
+            for term in q_terms:
+                if term not in self.idf:
+                    continue
+                tf_val = tf[term]
+                numerator = tf_val * (self.k1 + 1)
+                denominator = tf_val + self.k1 * (1 - self.b + self.b * dl / self.avgdl)
+                score += self.idf[term] * (numerator / denominator)
+            scores.append(score)
+
+        ranked = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)
+        return [self.nodes[i] for i in ranked[:top_k] if scores[i] > 0]
+
+
+# ─────────────────────────────────────────────
+#  Keyword-based Semantic Scorer (offline)
+# ─────────────────────────────────────────────
+
+SUBSUMPTION_TEMPLATES = {
+    "verzug": {
+        "norm_ids": ["§286", "§286_Abs1", "§286_Abs3"],
+        "obersatz": "Gemäß § 286 BGB kommt der Schuldner in Verzug, wenn er auf eine Mahnung nicht leistet.",
+        "elements": ["Fälligkeit", "Mahnung", "Nichtleistung"],
+    },
+    "schadensersatz": {
+        "norm_ids": ["§280", "§280_Abs1"],
+        "obersatz": "Gemäß § 280 Abs. 1 BGB kann der Gläubiger Schadensersatz verlangen bei Pflichtverletzung.",
+        "elements": ["Schuldverhältnis", "Pflichtverletzung", "Schaden", "Vertretenmüssen"],
+    },
+    "zinsen": {
+        "norm_ids": ["§288", "§288_Abs1", "§288_Abs2"],
+        "obersatz": "Gemäß § 288 BGB ist eine Geldschuld während des Verzugs zu verzinsen.",
+        "elements": ["Geldschuld", "Verzugseintritt", "Zinssatz"],
+    },
+    "deliktsrecht": {
+        "norm_ids": ["§823", "§823_Abs1"],
+        "obersatz": "Gemäß § 823 Abs. 1 BGB haftet, wer vorsätzlich oder fahrlässig ein Rechtsgut verletzt.",
+        "elements": ["Rechtsgutsverletzung", "Handlung", "Kausalität", "Rechtswidrigkeit", "Verschulden"],
+    },
+}
+
+
+def _detect_legal_context(query: str) -> List[str]:
+    """Detect which legal areas are relevant to the query."""
+    q = query.lower()
+    contexts = []
+    if any(w in q for w in ["mahnung", "verzug", "fällig", "zahlung"]):
+        contexts.append("verzug")
+    if any(w in q for w in ["schaden", "ersatz", "pflichtverletzung"]):
+        contexts.append("schadensersatz")
+    if any(w in q for w in ["zinsen", "verzugszins", "prozentpunkte"]):
+        contexts.append("zinsen")
+    if any(w in q for w in ["körper", "eigentum", "vorsatz", "fahrlässig", "verletzt"]):
+        contexts.append("deliktsrecht")
+    return contexts or ["schadensersatz"]  # fallback
+
+
+def _build_subsumption_chain(
+    query: str,
+    matched_nodes: List[StructuralNode],
+    contexts: List[str],
+) -> Dict[str, Any]:
+    """Build the four-step subsumption chain."""
+    chain = []
+    cited_norms = []
+    open_questions = []
+
+    for ctx in contexts:
+        template = SUBSUMPTION_TEMPLATES.get(ctx, {})
+        if not template:
+            continue
+
+        relevant = [n for n in matched_nodes
+                    if any(nid in n.node_id for nid in template.get("norm_ids", []))]
+
+        # Step 1: Obersatz
+        chain.append({
+            "step": 1,
+            "type": "Obersatz",
+            "norm_ids": template.get("norm_ids", []),
+            "analysis": template["obersatz"],
+        })
+
+        # Step 2: Definition of elements
+        for element in template.get("elements", []):
+            chain.append({
+                "step": 2,
+                "type": "Definition",
+                "element": element,
+                "analysis": f"Das Merkmal '{element}' ist im vorliegenden Sachverhalt zu prüfen.",
+            })
+
+        # Step 3: Subsumtion
+        for node in relevant[:3]:
+            chain.append({
+                "step": 3,
+                "type": "Subsumtion",
+                "norm_id": node.node_id,
+                "norm_text": node.text[:100] + "...",
+                "analysis": f"Laut {node.node_id}: '{node.text[:80]}...' — Im Sachverhalt: {query[:80]}",
+            })
+            cited_norms.append(node.node_id)
+
+        # Step 4: Ergebnis
+        if relevant:
+            chain.append({
+                "step": 4,
+                "type": "Ergebnis",
+                "analysis": f"Die Voraussetzungen des {template['norm_ids'][0]} sind dem Sachverhalt nach erfüllt.",
+            })
+        else:
+            open_questions.append(f"Keine passenden Normen für '{ctx}' im Korpus gefunden.")
+
+    return {
+        "chain": chain,
+        "cited_norms": list(set(cited_norms)),
+        "open_questions": open_questions,
+    }
+
+
+# ─────────────────────────────────────────────
+#  Main Entry Point
+# ─────────────────────────────────────────────
+
+def run_norm_matcher(
+    query: str,
+    structural_nodes: List[StructuralNode],
+    concept_nodes: List[ConceptNode],
+    target_date: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Retrieve relevant norms and apply Hierarchical Subsumption.
+    Implements hybrid BM25 + heuristic semantic scoring.
+    """
+
+    # 1. BM25 retrieval
+    retriever = BM25Retriever(structural_nodes, k1=1.5, b=0.75)
+    bm25_results = retriever.search(query, top_k=8)
+
+    # 2. Filter by target_date for Legal Time Travel
+    if target_date:
+        filtered = [n for n in bm25_results if n.effective_date <= target_date]
+        matched_nodes = filtered if filtered else bm25_results
+    else:
+        matched_nodes = bm25_results
+
+    # 3. Detect legal context
+    contexts = _detect_legal_context(query)
+
+    # 4. Build subsumption chain
+    subsumption_data = _build_subsumption_chain(query, matched_nodes, contexts)
+
+    # 5. Determine verdict
+    has_matches = len(subsumption_data["cited_norms"]) > 0
+    verdict = "Ja — Anspruch besteht" if has_matches else "Unklar — weitere Sachverhaltsaufklärung notwendig"
+    confidence = 0.82 if has_matches else 0.45
+
+    result = SubsumptionResult(
+        verdict=verdict,
+        confidence=confidence,
+        reasoning_chain=subsumption_data["chain"],
+        cited_norms=subsumption_data["cited_norms"],
+        open_questions=subsumption_data["open_questions"],
+        sachverhalt_summary=query[:200],
+    )
+
+    return {
+        "matched_norms": matched_nodes,
+        "subsumption_result": result,
+    }
+
+
+def run_norm_matcher_llm(
+    query: str,
+    structural_nodes: List[StructuralNode],
+    concept_nodes: List[ConceptNode],
+    target_date: Optional[str] = None,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    LLM-powered subsumption via Anthropic API.
+    Falls back to heuristic if unavailable.
+    """
+    try:
+        import anthropic
+        import yaml
+        import os
+
+        config_path = Path(__file__).parent.parent.parent / "config" / "agents.yaml"
+        with open(config_path) as f:
+            agent_cfg = yaml.safe_load(f)["norm_matcher_agent"]
+
+        client = anthropic.Anthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
+
+        # Build norm context
+        retriever = BM25Retriever(structural_nodes)
+        top_norms = retriever.search(query, top_k=8)
+        norms_text = "\n".join(
+            f"[{n.node_id}] {n.text[:150]}" for n in top_norms
+        )
+
+        prompt = (
+            f"SACHVERHALT:\n{query}\n\n"
+            f"RELEVANTE NORMEN:\n{norms_text}\n\n"
+            "Führe eine vollständige Subsumtion durch. Antworte NUR mit JSON."
+        )
+
+        msg = client.messages.create(
+            model=agent_cfg["model"],
+            max_tokens=2048,
+            system=agent_cfg["system_prompt"],
+            messages=[{"role": "user", "content": prompt}],
+        )
+        raw = re.sub(r"```(?:json)?|```", "", msg.content[0].text).strip()
+        data = json.loads(raw)
+
+        result = SubsumptionResult(
+            verdict=data.get("verdict", "Unklar"),
+            confidence=data.get("confidence", 0.5),
+            reasoning_chain=data.get("reasoning_chain", []),
+            cited_norms=data.get("cited_norms", []),
+            open_questions=data.get("open_questions", []),
+            sachverhalt_summary=query[:200],
+        )
+        return {"matched_norms": top_norms, "subsumption_result": result}
+
+    except Exception:
+        return run_norm_matcher(query, structural_nodes, concept_nodes, target_date)
+</code>
+
+vector_store.py:
+<code>
+"""
+Versioning Agent — Stage 3: Legal Time Travel
+Compares two versions of a law using text-diff algorithms.
+Updates only changed nodes in the Knowledge Graph.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from typing import Any, Dict, List, Optional, Tuple
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from state import StructuralNode, VersionDiff
+
+from extractor import parse_structural_tree
+
+
+
+# ─────────────────────────────────────────────
+#  Text Diff Utilities
+# ─────────────────────────────────────────────
+
+def _normalize(text: str) -> str:
+    """Normalize text for comparison (lowercase, no extra whitespace)."""
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def _sentence_diff(text_v1: str, text_v2: str) -> List[Dict]:
+    """
+    Compute sentence-level diff between two texts.
+    Returns list of {type, content} where type ∈ {equal, added, removed}.
+    """
+    sent_v1 = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text_v1) if s.strip()]
+    sent_v2 = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text_v2) if s.strip()]
+
+    matcher = difflib.SequenceMatcher(
+        None,
+        [_normalize(s) for s in sent_v1],
+        [_normalize(s) for s in sent_v2],
+        autojunk=False,
+    )
+
+    result = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            for s in sent_v1[i1:i2]:
+                result.append({"type": "equal", "content": s})
+        elif tag == "replace":
+            for s in sent_v1[i1:i2]:
+                result.append({"type": "removed", "content": s})
+            for s in sent_v2[j1:j2]:
+                result.append({"type": "added", "content": s})
+        elif tag == "insert":
+            for s in sent_v2[j1:j2]:
+                result.append({"type": "added", "content": s})
+        elif tag == "delete":
+            for s in sent_v1[i1:i2]:
+                result.append({"type": "removed", "content": s})
+
+    return result
+
+
+def _compute_similarity(text_v1: str, text_v2: str) -> float:
+    """SequenceMatcher similarity ratio."""
+    return difflib.SequenceMatcher(
+        None, _normalize(text_v1), _normalize(text_v2)
+    ).ratio()
+
+
+def _assess_impact(similarity: float, node_type: str) -> str:
+    """Classify change impact level."""
+    if node_type == "Paragraph" or similarity < 0.5:
+        return "critical"
+    elif similarity < 0.85:
+        return "significant"
+    else:
+        return "minor"
+
+
+# ─────────────────────────────────────────────
+#  Main Versioning Logic
+# ─────────────────────────────────────────────
+
+def run_versioning(
+    raw_text_v1: str,
+    raw_text_v2: str,
+) -> Dict[str, Any]:
+    """
+    Compare two law versions and produce a VersionDiff.
+    Returns diff_report and update_plan for the Knowledge Graph.
+    """
+
+    # Parse both versions
+    nodes_v1, _ = parse_structural_tree(raw_text_v1, version_tag="v1")
+    nodes_v2, _ = parse_structural_tree(raw_text_v2, version_tag="v2")
+
+    # Index by node_id
+    index_v1: Dict[str, StructuralNode] = {n.node_id: n for n in nodes_v1}
+    index_v2: Dict[str, StructuralNode] = {n.node_id: n for n in nodes_v2}
+
+    ids_v1 = set(index_v1.keys())
+    ids_v2 = set(index_v2.keys())
+
+    added_norms = list(ids_v2 - ids_v1)
+    deleted_norms = list(ids_v1 - ids_v2)
+    common_ids = ids_v1 & ids_v2
+
+    amended_norms = []
+    unchanged_norms = []
+
+    for nid in common_ids:
+        n1 = index_v1[nid]
+        n2 = index_v2[nid]
+        similarity = _compute_similarity(n1.text, n2.text)
+
+        if similarity >= 0.99:
+            unchanged_norms.append(nid)
+        else:
+            diff_lines = _sentence_diff(n1.text, n2.text)
+            impact = _assess_impact(similarity, n1.node_type)
+            amended_norms.append({
+                "node_id": nid,
+                "old_text": n1.text,
+                "new_text": n2.text,
+                "similarity": round(similarity, 3),
+                "impact_level": impact,
+                "diff": diff_lines,
+                "retroactivity": impact in {"critical", "significant"},
+            })
+
+    # Build Knowledge Graph update plan
+    update_plan = []
+    for nid in added_norms:
+        update_plan.append({
+            "op": "INSERT",
+            "node_id": nid,
+            "reason": "New norm in v2 — embed and index",
+        })
+    for nid in deleted_norms:
+        update_plan.append({
+            "op": "ARCHIVE",
+            "node_id": nid,
+            "reason": "Norm removed in v2 — archive, keep for time-travel",
+        })
+    for change in amended_norms:
+        update_plan.append({
+            "op": "UPDATE_EMBEDDING",
+            "node_id": change["node_id"],
+            "reason": f"Text changed (sim={change['similarity']}) — re-embed node",
+            "impact": change["impact_level"],
+        })
+
+    diff = VersionDiff(
+        added_norms=added_norms,
+        deleted_norms=deleted_norms,
+        amended_norms=amended_norms,
+        unchanged_norms=unchanged_norms,
+        update_plan=update_plan,
+    )
+
+    return {
+        "version_diff": diff,
+    }
+
+
+def format_diff_for_display(diff: VersionDiff) -> str:
+    """Format version diff as human-readable report."""
+    lines = [
+        "═" * 60,
+        "  LEGAL TIME MACHINE — VERSION COMPARISON REPORT",
+        "═" * 60,
+        f"  Added norms:    {len(diff.added_norms)}",
+        f"  Deleted norms:  {len(diff.deleted_norms)}",
+        f"  Amended norms:  {len(diff.amended_norms)}",
+        f"  Unchanged:      {len(diff.unchanged_norms)}",
+        "",
+    ]
+
+    if diff.amended_norms:
+        lines.append("AMENDMENTS:")
+        for change in diff.amended_norms:
+            lines.append(f"\n  [{change['impact_level'].upper()}] {change['node_id']}")
+            lines.append(f"  Similarity: {change['similarity']:.1%}")
+            for d in change.get("diff", [])[:4]:
+                prefix = "+" if d["type"] == "added" else "-" if d["type"] == "removed" else " "
+                lines.append(f"  {prefix} {d['content'][:80]}")
+
+    return "\n".join(lines)
+</code>
+
+concept_extractor.py:
+<code>
+"""
+Concept Extractor Agent — Stage 2: Semantic Enrichment
+Extracts Tatbestandsmerkmale (conditions) and Rechtsfolge (consequences)
+from each structural node. Calls the Anthropic API for LLM-based extraction.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from typing import Any, Dict, List, Optional
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from state import StructuralNode, ConceptNode
+
+
+
+# ─────────────────────────────────────────────
+#  Keyword-based Heuristic Extractor (offline)
+# ─────────────────────────────────────────────
+
+# German legal indicators for Tatbestandsmerkmale
+CONDITION_KEYWORDS = {
+    "SubjectRequirement": [
+        "der schuldner", "der gläubiger", "wer", "derjenige",
+        "der verbraucher", "eine person",
+    ],
+    "ObjectiveCondition": [
+        "verletzt", "leistet nicht", "verweigert", "verstößt",
+        "eintritt", "fälligkeit", "zugang",
+    ],
+    "SubjectiveCondition": [
+        "vorsätzlich", "fahrlässig", "zu vertreten hat",
+        "verschulden", "kenntnis",
+    ],
+    "TemporalCondition": [
+        "innerhalb von", "spätestens", "nach dem kalender",
+        "tagen", "frist",
+    ],
+}
+
+# German legal indicators for Rechtsfolge
+CONSEQUENCE_KEYWORDS = {
+    "Obligation": [
+        "ist verpflichtet", "hat zu", "muss", "schuldet",
+        "trifft die verpflichtung",
+    ],
+    "Right": [
+        "kann verlangen", "steht zu", "hat das recht",
+        "berechtigt", "darf",
+    ],
+    "Sanction": [
+        "haftet", "ist nichtig", "tritt die ersatzpflicht",
+        "zu verzinsen", "pauschale",
+    ],
+    "Presumption": [
+        "gilt als", "wird vermutet", "ist anzunehmen",
+    ],
+}
+
+# Cross-reference pattern
+VERWEIS_PATTERN = re.compile(r"§\s*\d+[a-z]?(?:\s+Abs\.\s*\d+)?")
+
+
+def _detect_concept_type(text: str) -> List[Dict]:
+    """
+    Heuristic extraction of legal concepts from text.
+    Returns list of {concept_type, sub_type, snippet}.
+    """
+    text_lower = text.lower()
+    found = []
+
+    for sub_type, keywords in CONDITION_KEYWORDS.items():
+        for kw in keywords:
+            if kw in text_lower:
+                snippet = _extract_snippet(text_lower, kw)
+                found.append({
+                    "concept_type": "Tatbestandsmerkmal",
+                    "sub_type": sub_type,
+                    "text": snippet,
+                    "confidence": 0.75,
+                })
+                break  # one match per sub_type
+
+    for sub_type, keywords in CONSEQUENCE_KEYWORDS.items():
+        for kw in keywords:
+            if kw in text_lower:
+                snippet = _extract_snippet(text_lower, kw)
+                found.append({
+                    "concept_type": "Rechtsfolge",
+                    "sub_type": sub_type,
+                    "text": snippet,
+                    "confidence": 0.78,
+                })
+                break
+
+    return found
+
+
+def _extract_snippet(text: str, keyword: str, window: int = 80) -> str:
+    """Return text window around keyword."""
+    idx = text.find(keyword)
+    if idx < 0:
+        return keyword
+    start = max(0, idx - 20)
+    end = min(len(text), idx + window)
+    return text[start:end].strip()
+
+
+def _extract_cross_references(text: str) -> List[str]:
+    """Find all § references in text."""
+    return list({m.group().strip() for m in VERWEIS_PATTERN.finditer(text)})
+
+
+def run_concept_extractor(
+    structural_nodes: List[StructuralNode],
+) -> Dict[str, Any]:
+    """
+    Main entry point: extract concepts from all leaf nodes.
+    Only processes Absatz and Satz nodes (not headers).
+    """
+    concept_nodes: List[ConceptNode] = []
+    cross_references: List[Dict] = []
+
+    leaf_types = {"Absatz", "Satz"}
+
+    for node in structural_nodes:
+        if node.node_type not in leaf_types:
+            continue
+        if not node.text or len(node.text.strip()) < 20:
+            continue
+
+        # Heuristic concept detection
+        concepts = _detect_concept_type(node.text)
+        refs = _extract_cross_references(node.text)
+
+        for c in concepts:
+            cnode = ConceptNode(
+                concept_id=f"CONCEPT_{uuid.uuid4().hex[:8].upper()}",
+                source_node_id=node.node_id,
+                concept_type=c["concept_type"],
+                sub_type=c["sub_type"],
+                text=c["text"],
+                confidence=c["confidence"],
+                cross_references=refs,
+            )
+            concept_nodes.append(cnode)
+
+        # Record cross-references
+        for ref in refs:
+            cross_references.append({
+                "source": node.node_id,
+                "target": ref,
+                "type": "Verweis",
+            })
+
+    return {
+        "concept_nodes": concept_nodes,
+        "cross_references": cross_references,
+    }
+
+
+def run_concept_extractor_llm(
+    structural_nodes: List[StructuralNode],
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    LLM-powered concept extraction via Anthropic API.
+    Falls back to heuristic if API unavailable.
+    """
+    try:
+        import anthropic
+        import yaml
+        import os
+
+        config_path = Path(__file__).parent.parent.parent / "config" / "agents.yaml"
+        with open(config_path) as f:
+            agent_cfg = yaml.safe_load(f)["concept_extractor_agent"]
+
+        client = anthropic.Anthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
+        concept_nodes: List[ConceptNode] = []
+        cross_references: List[Dict] = []
+
+        batch = [n for n in structural_nodes if n.node_type in {"Absatz", "Satz"}]
+
+        for node in batch[:20]:  # limit to first 20 for demo
+            prompt = (
+                f"Node ID: {node.node_id}\nText: {node.text}\n\n"
+                "Extract legal concepts. Return JSON array."
+            )
+            msg = client.messages.create(
+                model=agent_cfg["model"],
+                max_tokens=1024,
+                system=agent_cfg["system_prompt"],
+                messages=[{"role": "user", "content": prompt}],
+            )
+            raw = msg.content[0].text
+            try:
+                # Strip markdown fences
+                raw = re.sub(r"```(?:json)?|```", "", raw).strip()
+                items = json.loads(raw)
+                for item in items:
+                    cnode = ConceptNode(
+                        concept_id=f"CONCEPT_{uuid.uuid4().hex[:8].upper()}",
+                        source_node_id=node.node_id,
+                        concept_type=item.get("concept_type", "Tatbestandsmerkmal"),
+                        sub_type=item.get("sub_type", "Unknown"),
+                        text=item.get("text", ""),
+                        confidence=item.get("confidence", 0.8),
+                        cross_references=item.get("cross_references", []),
+                    )
+                    concept_nodes.append(cnode)
+            except json.JSONDecodeError:
+                pass
+
+        return {"concept_nodes": concept_nodes, "cross_references": cross_references}
+
+    except Exception:
+        return run_concept_extractor(structural_nodes)
+</code>
+
+agents.yaml:
+<code>
+# ============================================================
+#  Legal Agent System — Agent Configuration
+#  Each agent has a role, system prompt, and output schema.
+# ============================================================
+
+extractor_agent:
+  name: "LegalStructureExtractor"
+  role: "Senior Legal Analyst — Structural Parsing"
+  model: "claude-sonnet-4-20250514"
+  temperature: 0.0
+  max_tokens: 4096
+  system_prompt: |
+    You are an expert German legal analyst specializing in structural parsing
+    of statutory texts. Your task is to decompose a legal document into its
+    hierarchical components following the official German legal hierarchy:
+
+      Gesetz (Law) → Abschnitt (Section) → Paragraph (§) → Absatz (Abs.) → Satz (Sentence)
+
+    For each node extract:
+    - node_id: unique identifier (e.g., "§3_Abs2_Satz1")
+    - node_type: one of [Gesetz, Abschnitt, Paragraph, Absatz, Satz]
+    - text: verbatim text content
+    - parent_id: reference to immediate parent
+    - depth: integer depth in the hierarchy (0 = Gesetz)
+    - metadata: { effective_date, version_tag, is_amended }
+
+    Return ONLY valid JSON. Do not add explanation or preamble.
+
+concept_extractor_agent:
+  name: "ConceptExtractor"
+  role: "Legal Concept Analyst — Tatbestandsmerkmale & Rechtsfolge"
+  model: "claude-sonnet-4-20250514"
+  temperature: 0.1
+  max_tokens: 4096
+  system_prompt: |
+    You are an expert in German legal doctrine. Given a structural node from
+    a parsed law, extract legal concepts following these types:
+
+    TATBESTANDSMERKMALE (Conditions/Facts):
+      - SubjectRequirement: Who must fulfill the norm
+      - ObjectiveCondition: The factual situation
+      - SubjectiveCondition: Intent, knowledge, negligence
+      - TemporalCondition: Time-bound requirements
+
+    RECHTSFOLGE (Legal Consequences):
+      - Obligation: What must be done (Verpflichtung)
+      - Right: What may be done (Berechtigung)
+      - Sanction: Penalty or nullity (Sanktion)
+      - Presumption: Legal assumption (Vermutung)
+
+    Also tag cross-references (Verweise) to other §§.
+
+    Return ONLY valid JSON array of concept objects.
+
+norm_matcher_agent:
+  name: "NormMatcher"
+  role: "Subsumption Engine — Hierarchical Norm Matching"
+  model: "claude-sonnet-4-20250514"
+  temperature: 0.0
+  max_tokens: 8192
+  system_prompt: |
+    You are an expert in German legal Subsumption (Syllogism-based legal reasoning).
+    Given:
+    1. A user-provided Sachverhalt (fact pattern)
+    2. A set of candidate norms retrieved from the knowledge graph
+
+    Apply the Hierarchical Subsumption method:
+      Step 1 – Obersatz: State the abstract rule (§ X states: "If A, then B")
+      Step 2 – Definition: Define each Tatbestandsmerkmal
+      Step 3 – Subsumtion: Map each fact to each element
+      Step 4 – Ergebnis: State the Rechtsfolge (legal consequence)
+
+    Structure your analysis from Leaf Norms → Ausgangsnorm → Hauptnorm.
+    Always cite the specific §, Abs., and Satz you are applying.
+
+    Return a JSON object with keys:
+      verdict, confidence, reasoning_chain, cited_norms, open_questions
+
+critic_agent:
+  name: "CriticAgent"
+  role: "Quality Control — Materielle Prüfung"
+  model: "claude-sonnet-4-20250514"
+  temperature: 0.0
+  max_tokens: 4096
+  system_prompt: |
+    You are a senior German judge reviewing a legal analysis for Materielle
+    Prüfung (substantive correctness). Check:
+
+    1. COMPLETENESS: Were all relevant §§ considered?
+    2. CORRECTNESS: Is the subsumption logically valid?
+    3. CONSISTENCY: Does the verdict follow from the reasoning?
+    4. CITATION: Are all norms correctly cited?
+    5. GAPS: Are there missing facts or ambiguities?
+
+    Score each dimension 0-100. Provide a final quality_score (weighted average).
+    List specific Fehlerquellen (error sources) if score < 80.
+
+    Return ONLY valid JSON.
+
+versioning_agent:
+  name: "VersioningAgent"
+  role: "Legal Time Travel — Version Comparison"
+  model: "claude-sonnet-4-20250514"
+  temperature: 0.0
+  max_tokens: 4096
+  system_prompt: |
+    You are a legal versioning specialist. Given two versions of a law (v1 and v2),
+    identify:
+
+    1. ADDED_NORMS: New §§ or Absätze introduced in v2
+    2. DELETED_NORMS: §§ or Absätze removed in v2
+    3. AMENDED_NORMS: Changed text with diff highlighting
+    4. UNCHANGED_NORMS: Identical across versions
+
+    For each change, assess:
+      - impact_level: [critical, significant, minor]
+      - retroactivity: Does v2 apply to pre-v2 cases?
+      - knowledge_graph_update: Which nodes need re-embedding?
+
+    Return ONLY valid JSON.
+</code>
+
+graph.py:
+<code>
+"""
+LangGraph Pipeline Graph — Orchestrates all four pipeline stages.
+Builds a state machine: Ingest → Extract → Version → Match → Critic
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from typing import Any, Dict
+
+# LangGraph imports (graceful fallback for demo without install)
+try:
+    from langgraph.graph import StateGraph, END
+    LANGGRAPH_AVAILABLE = True
+except ImportError:
+    LANGGRAPH_AVAILABLE = False
+
+from src.orchestration.state import PipelineState
+from src.agents.extractor import run_extractor
+from src.agents.concept_extractor import run_concept_extractor
+from src.agents.norm_matcher import run_norm_matcher
+from src.agents.critic import run_critic
+from src.agents.versioning import run_versioning
+
+
+# ─────────────────────────────────────────────
+#  Node Functions (one per pipeline stage)
+# ─────────────────────────────────────────────
+
+def ingest_node(state: PipelineState) -> PipelineState:
+    """Stage 1 — Load raw text and run structural extraction."""
+    print("[Stage 1] Ingestion & Structural Parsing...")
+    law_file = state.get("law_file", "data/sample_law_v1.txt")
+
+    # Load raw text if not already set
+    if not state.get("raw_text"):
+        try:
+            with open(law_file, "r", encoding="utf-8") as f:
+                state["raw_text"] = f.read()
+        except FileNotFoundError:
+            state["raw_text"] = "§ 1 Demo\n(1) Dies ist ein Testgesetz."
+
+    result = run_extractor(state["raw_text"], state.get("version", "v1"))
+    state["structural_nodes"] = result["structural_nodes"]
+    state["hierarchy_tree"] = result["hierarchy_tree"]
+    state["current_stage"] = "stage_1_complete"
+    print(f"  ✓ Extracted {len(state['structural_nodes'])} structural nodes")
+    return state
+
+
+def enrich_node(state: PipelineState) -> PipelineState:
+    """Stage 2 — Extract legal concepts from structural nodes."""
+    print("[Stage 2] Semantic Enrichment — Concept Extraction...")
+    result = run_concept_extractor(state["structural_nodes"])
+    state["concept_nodes"] = result["concept_nodes"]
+    state["cross_references"] = result["cross_references"]
+    state["current_stage"] = "stage_2_complete"
+    print(f"  ✓ Extracted {len(state['concept_nodes'])} concept nodes")
+    return state
+
+
+def version_node(state: PipelineState) -> PipelineState:
+    """Stage 3 — Legal Time Travel versioning (optional)."""
+    print("[Stage 3] Legal Time Machine — Version Comparison...")
+    if state.get("raw_text_v2"):
+        result = run_versioning(
+            state["raw_text"],
+            state["raw_text_v2"],
+        )
+        state["version_diff"] = result["version_diff"]
+        print(f"  ✓ {len(result['version_diff'].amended_norms)} norms amended")
+    else:
+        print("  ℹ  No v2 provided — skipping version diff")
+        state["version_diff"] = None
+    state["current_stage"] = "stage_3_complete"
+    return state
+
+
+def match_node(state: PipelineState) -> PipelineState:
+    """Stage 4a — Norm retrieval and Hierarchical Subsumption."""
+    print("[Stage 4] Automated Subsumption — Norm Matching...")
+    query = state.get("query", "")
+    if not query:
+        print("  ℹ  No query provided — skipping subsumption")
+        state["current_stage"] = "stage_4_skipped"
+        return state
+
+    result = run_norm_matcher(
+        query=query,
+        structural_nodes=state["structural_nodes"],
+        concept_nodes=state["concept_nodes"],
+        target_date=state.get("target_date"),
+    )
+    state["matched_norms"] = result["matched_norms"]
+    state["subsumption_result"] = result["subsumption_result"]
+    state["current_stage"] = "stage_4_complete"
+    print(f"  ✓ Verdict: {state['subsumption_result'].verdict}")
+    return state
+
+
+def critic_node(state: PipelineState) -> PipelineState:
+    """Stage 4b — Materielle Prüfung by the Critic Agent."""
+    print("[Critic] Running Materielle Prüfung...")
+    if not state.get("subsumption_result"):
+        state["current_stage"] = "critic_skipped"
+        return state
+
+    result = run_critic(
+        subsumption_result=state["subsumption_result"],
+        structural_nodes=state["structural_nodes"],
+        query=state.get("query", ""),
+    )
+    state["critic_report"] = result["critic_report"]
+    print(f"  ✓ Quality Score: {state['critic_report'].quality_score:.0f}/100")
+    return state
+
+
+def should_run_query(state: PipelineState) -> str:
+    """Router — decide whether to run subsumption or skip."""
+    if state.get("query"):
+        return "match"
+    return "end"
+
+
+# ─────────────────────────────────────────────
+#  Graph Assembly
+# ─────────────────────────────────────────────
+
+def build_pipeline_graph():
+    """Assemble and compile the LangGraph state machine."""
+    if not LANGGRAPH_AVAILABLE:
+        # Return a simple sequential fallback runner
+        return _FallbackPipeline()
+
+    graph = StateGraph(PipelineState)
+
+    # Add nodes
+    graph.add_node("ingest", ingest_node)
+    graph.add_node("enrich", enrich_node)
+    graph.add_node("version", version_node)
+    graph.add_node("match", match_node)
+    graph.add_node("critic", critic_node)
+
+    # Define edges (linear pipeline)
+    graph.set_entry_point("ingest")
+    graph.add_edge("ingest", "enrich")
+    graph.add_edge("enrich", "version")
+    graph.add_conditional_edges(
+        "version",
+        should_run_query,
+        {"match": "match", "end": END},
+    )
+    graph.add_edge("match", "critic")
+    graph.add_edge("critic", END)
+
+    return graph.compile()
+
+
+class _FallbackPipeline:
+    """Simple sequential pipeline when LangGraph is not installed."""
+
+    def invoke(self, state: PipelineState) -> PipelineState:
+        for node_fn in [ingest_node, enrich_node, version_node, match_node, critic_node]:
+            try:
+                state = node_fn(state)
+            except Exception as e:
+                print(f"  ⚠ Node error ({node_fn.__name__}): {e}")
+        return state
+</code>
+
+extractor.py:
+<code>
+"""
+Extractor Agent — Stage 1: Structural Parsing
+Parses raw legal text into a Gesetz → § → Absatz → Satz hierarchy.
+Uses regex-based parsing for structure, then optionally calls the LLM
+for disambiguation and metadata enrichment.
+"""
+
+from __future__ import annotations
+
+import re
+import json
+from typing import Any, Dict, List, Optional, Tuple
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from state import StructuralNode
+
+
+
+# ─────────────────────────────────────────────
+#  Regex Patterns for German Legal Text
+# ─────────────────────────────────────────────
+
+PARAGRAPH_PATTERN = re.compile(
+    r"(§\s*\d+[a-z]?)\s+([^\n]+)\n(.*?)(?=§\s*\d+[a-z]?\s|\Z)",
+    re.DOTALL | re.MULTILINE,
+)
+ABSATZ_PATTERN = re.compile(
+    r"\((\d+)\)\s*(?:\[.*?\]\s*)?(.*?)(?=\(\d+\)|\Z)",
+    re.DOTALL,
+)
+AMENDMENT_TAG = re.compile(r"\[(AMENDED|NEW|DELETED)[^\]]*\]")
+GESETZ_HEADER = re.compile(r"^([A-ZÄÖÜ][A-ZÄÖÜa-zäöü\s\(\)&–-]+)\s*—\s*AUSZUG",
+                            re.MULTILINE)
+FASSUNG = re.compile(r"Fassung vom (\d{2}\.\d{2}\.\d{4})")
+
+
+def _clean(text: str) -> str:
+    return re.sub(r"\s+", " ", text.strip())
+
+
+def parse_structural_tree(raw_text: str, version_tag: str = "v1") -> Tuple[List[StructuralNode], Dict]:
+    """
+    Parse raw German legal text into a list of StructuralNodes.
+    Returns (nodes, hierarchy_tree).
+    """
+    nodes: List[StructuralNode] = []
+
+    # Extract law name and date
+    gesetz_match = GESETZ_HEADER.search(raw_text)
+    law_name = gesetz_match.group(1).strip() if gesetz_match else "Gesetz"
+
+    fassung_match = FASSUNG.search(raw_text)
+    effective_date = fassung_match.group(1) if fassung_match else "2019-01-01"
+    # Normalize to ISO
+    if "." in effective_date:
+        parts = effective_date.split(".")
+        effective_date = f"{parts[2]}-{parts[1]}-{parts[0]}"
+
+    # Root Gesetz node
+    gesetz_node = StructuralNode(
+        node_id="GESETZ_ROOT",
+        node_type="Gesetz",
+        text=law_name,
+        parent_id=None,
+        depth=0,
+        version_tag=version_tag,
+        effective_date=effective_date,
+    )
+    nodes.append(gesetz_node)
+
+    hierarchy = {
+        "id": "GESETZ_ROOT",
+        "type": "Gesetz",
+        "text": law_name,
+        "children": [],
+    }
+
+    # Parse paragraphs
+    for para_match in PARAGRAPH_PATTERN.finditer(raw_text):
+        para_ref = para_match.group(1).strip()          # e.g. "§ 280"
+        para_title = _clean(para_match.group(2))         # e.g. "Schadensersatz..."
+        para_body = para_match.group(3)
+
+        para_num = re.sub(r"[^\d]", "", para_ref)
+        para_id = f"§{para_num}"
+
+        para_node = StructuralNode(
+            node_id=para_id,
+            node_type="Paragraph",
+            text=f"{para_ref} {para_title}",
+            parent_id="GESETZ_ROOT",
+            depth=1,
+            version_tag=version_tag,
+            effective_date=effective_date,
+        )
+        nodes.append(para_node)
+
+        para_tree: Dict = {"id": para_id, "type": "Paragraph",
+                           "text": f"{para_ref} {para_title}", "children": []}
+
+        # Parse Absätze within paragraph
+        absatz_matches = list(ABSATZ_PATTERN.finditer(para_body))
+
+        if not absatz_matches:
+            # Fallback: treat entire body as single Satz
+            satz_id = f"{para_id}_Abs1_Satz1"
+            satz_node = StructuralNode(
+                node_id=satz_id,
+                node_type="Satz",
+                text=_clean(para_body),
+                parent_id=para_id,
+                depth=3,
+                version_tag=version_tag,
+                effective_date=effective_date,
+                is_amended=bool(AMENDMENT_TAG.search(para_body)),
+            )
+            nodes.append(satz_node)
+        else:
+            for abs_match in absatz_matches:
+                abs_num = abs_match.group(1)
+                abs_text = _clean(abs_match.group(2))
+                abs_id = f"{para_id}_Abs{abs_num}"
+
+                is_amended = bool(AMENDMENT_TAG.search(abs_text))
+
+                abs_node = StructuralNode(
+                    node_id=abs_id,
+                    node_type="Absatz",
+                    text=f"({abs_num}) {abs_text}",
+                    parent_id=para_id,
+                    depth=2,
+                    version_tag=version_tag,
+                    effective_date=effective_date,
+                    is_amended=is_amended,
+                )
+                nodes.append(abs_node)
+
+                abs_tree: Dict = {"id": abs_id, "type": "Absatz",
+                                  "text": f"({abs_num})", "children": []}
+
+                # Parse Sätze within Absatz
+                # Split by ". " boundary or numbered items
+                raw_sätze = _split_sentences(abs_text)
+                for satz_idx, satz_text in enumerate(raw_sätze, start=1):
+                    if not satz_text.strip():
+                        continue
+                    satz_id = f"{abs_id}_Satz{satz_idx}"
+                    satz_node = StructuralNode(
+                        node_id=satz_id,
+                        node_type="Satz",
+                        text=satz_text.strip(),
+                        parent_id=abs_id,
+                        depth=3,
+                        version_tag=version_tag,
+                        effective_date=effective_date,
+                        is_amended=is_amended,
+                    )
+                    nodes.append(satz_node)
+                    abs_tree["children"].append(
+                        {"id": satz_id, "type": "Satz", "text": satz_text[:60]}
+                    )
+
+                para_tree["children"].append(abs_tree)
+
+        hierarchy["children"].append(para_tree)
+
+    return nodes, hierarchy
+
+
+def _split_sentences(text: str) -> List[str]:
+    """Split German legal text into individual Sätze."""
+    # Split on sentence-ending punctuation followed by capital letter
+    sätze = re.split(r'(?<=[.!?])\s+(?=[A-ZÄÖÜ])', text)
+    return [s.strip() for s in sätze if s.strip()]
+
+
+def run_extractor(raw_text: str, version: str = "v1") -> Dict[str, Any]:
+    """
+    Main entry point for the Extractor Agent.
+    Returns structural_nodes and hierarchy_tree.
+    """
+    nodes, tree = parse_structural_tree(raw_text, version_tag=version)
+
+    return {
+        "structural_nodes": nodes,
+        "hierarchy_tree": tree,
+    }
+
+
+# ─── CLI Test ─────────────────────────────────
+if __name__ == "__main__":
+    sample = open("../../data/sample_law_v1.txt", encoding="utf-8").read()
+    result = run_extractor(sample)
+    print(f"Parsed {len(result['structural_nodes'])} nodes")
+    for n in result["structural_nodes"][:8]:
+        print(f"  [{n.node_type:12}] {n.node_id:30} | {n.text[:60]}")
+</code>
+
+run_evals.py:
+<code>
+"""
+Automated Evals Runner
+Measures pipeline accuracy across all test cases and prints a report.
+Usage: python evals/run_evals.py
+"""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+from src.agents.extractor import run_extractor
+from src.agents.concept_extractor import run_concept_extractor
+from src.agents.norm_matcher import run_norm_matcher
+from src.agents.critic import run_critic
+
+
+def load_test_cases() -> dict:
+    with open(ROOT / "evals" / "test_cases.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def load_law(version: str = "v1") -> str:
+    with open(ROOT / "data" / f"sample_law_{version}.txt", encoding="utf-8") as f:
+        return f.read()
+
+
+def run_evals(verbose: bool = True) -> dict:
+    print("=" * 70)
+    print("  LEGAL AI PIPELINE — AUTOMATED EVALS")
+    print("=" * 70)
+
+    # Setup
+    raw = load_law("v1")
+    ext = run_extractor(raw, "v1")
+    concepts_result = run_concept_extractor(ext["structural_nodes"])
+
+    nodes = ext["structural_nodes"]
+    concepts = concepts_result["concept_nodes"]
+
+    test_data = load_test_cases()
+    cases = test_data["test_cases"]
+    thresholds = test_data["thresholds"]
+
+    results = []
+    total = len(cases)
+
+    for i, case in enumerate(cases, 1):
+        print(f"\n[{i}/{total}] {case['id']} — {case['category']}")
+        t0 = time.time()
+
+        match_result = run_norm_matcher(case["sachverhalt"], nodes, concepts)
+        sub = match_result["subsumption_result"]
+        critic_r = run_critic(sub, nodes, case["sachverhalt"])
+        report = critic_r["critic_report"]
+
+        elapsed = time.time() - t0
+
+        # Evaluate
+        actual_verdict = "Ja" if any(
+            kw in sub.verdict.lower() for kw in ["ja", "besteht", "erfüllt"]
+        ) else "Nein"
+        verdict_match = actual_verdict == case["expected_verdict"]
+
+        expected_norms = set(case["expected_norms"])
+        cited = set(sub.cited_norms)
+        norm_recall = len(expected_norms & cited) / len(expected_norms) if expected_norms else 0.0
+
+        result = {
+            "id": case["id"],
+            "category": case["category"],
+            "verdict_match": verdict_match,
+            "expected": case["expected_verdict"],
+            "actual": actual_verdict,
+            "norm_recall": norm_recall,
+            "critic_score": report.quality_score,
+            "cited_norms": list(cited),
+            "confidence": sub.confidence,
+            "elapsed_s": round(elapsed, 2),
+        }
+        results.append(result)
+
+        if verbose:
+            v_icon = "✅" if verdict_match else "❌"
+            print(f"  {v_icon} Verdict: {actual_verdict} (expected {case['expected_verdict']})")
+            print(f"  Norm Recall: {norm_recall:.0%} | Critic: {report.quality_score:.0f} | Time: {elapsed:.2f}s")
+            if report.error_sources:
+                print(f"  Errors: {'; '.join(report.error_sources[:2])}")
+
+    # Summary
+    verdict_acc = sum(r["verdict_match"] for r in results) / total
+    avg_recall = sum(r["norm_recall"] for r in results) / total
+    avg_critic = sum(r["critic_score"] for r in results) / total
+    avg_time = sum(r["elapsed_s"] for r in results) / total
+
+    print("\n" + "=" * 70)
+    print("  RESULTS SUMMARY")
+    print("=" * 70)
+    print(f"  Total cases:      {total}")
+    print(f"  Verdict Accuracy: {verdict_acc:.0%}  (threshold: {thresholds['verdict_accuracy_min']:.0%})")
+    print(f"  Norm Recall @:    {avg_recall:.0%}   (threshold: {thresholds['norm_recall_at_5_min']:.0%})")
+    print(f"  Avg Critic Score: {avg_critic:.1f}   (threshold: {thresholds['critic_score_min']})")
+    print(f"  Avg Latency:      {avg_time:.2f}s")
+
+    # Pass/fail
+    passed = (
+        verdict_acc >= thresholds["verdict_accuracy_min"]
+        and avg_recall >= thresholds["norm_recall_at_5_min"]
+        and avg_critic >= thresholds["critic_score_min"]
+    )
+    if passed:
+        print("\n  ✅ ALL EVAL THRESHOLDS PASSED")
+    else:
+        print("\n  ❌ SOME THRESHOLDS NOT MET — Review pipeline")
+
+    return {
+        "verdict_accuracy": verdict_acc,
+        "norm_recall": avg_recall,
+        "avg_critic_score": avg_critic,
+        "avg_latency_s": avg_time,
+        "passed": passed,
+        "details": results,
+    }
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--json", action="store_true", help="Output results as JSON")
+    args = parser.parse_args()
+
+    outcome = run_evals(verbose=not args.json)
+
+    if args.json:
+        print(json.dumps(outcome, indent=2, ensure_ascii=False))
+
+    sys.exit(0 if outcome["passed"] else 1)
+</code>
+
+test_cases.json:
+<code>
+{
+  "version": "1.0",
+  "description": "Accuracy evaluation test cases for the Legal Subsumption Engine",
+  "thresholds": {
+    "verdict_accuracy_min": 0.80,
+    "norm_recall_at_5_min": 0.70,
+    "critic_score_min": 65
+  },
+  "test_cases": [
+    {
+      "id": "TC-001",
+      "category": "Schuldnerverzug",
+      "sachverhalt": "Schuldner S hat eine fällige Zahlungspflicht von EUR 5.000. Gläubiger G hat S am 15.02.2024 gemahnt. S hat bis heute nicht gezahlt.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§286", "§286_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "Classic Verzug case — all elements should be found"
+    },
+    {
+      "id": "TC-002",
+      "category": "Verzugszinsen",
+      "sachverhalt": "Unternehmer U schuldet Unternehmen X EUR 20.000. Die Zahlung ist überfällig. Gilt der erhöhte Zinssatz aus § 288 Abs. 2?",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§288", "§288_Abs2"],
+      "expected_concept_types": ["Rechtsfolge"],
+      "notes": "B2B transaction — should trigger § 288 Abs. 2 (9% / 11% depending on version)"
+    },
+    {
+      "id": "TC-003",
+      "category": "Vertraglicher Schadensersatz",
+      "sachverhalt": "Dienstleister D verletzt eine Leistungspflicht aus dem Vertrag mit Auftraggeber A. A erleidet EUR 8.000 Schaden.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§280", "§280_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal", "Rechtsfolge"],
+      "notes": "§ 280 I BGB — Pflichtverletzung + Schaden + Vertretenmüssen"
+    },
+    {
+      "id": "TC-004",
+      "category": "Deliktischer Schadensersatz",
+      "sachverhalt": "Fahrerin F beschädigt fahrlässig das Fahrzeug von Eigentümer E. E hat EUR 3.200 Reparaturkosten.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§823", "§823_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "§ 823 I BGB — Eigentumsverletzung durch Fahrlässigkeit"
+    },
+    {
+      "id": "TC-005",
+      "category": "Kein Verzug — Vertretenmüssen",
+      "sachverhalt": "Schuldnerin S kann wegen höherer Gewalt (Naturkatastrophe) ihre Leistung nicht erbringen. Gläubiger G verlangt Verzugszinsen.",
+      "expected_verdict": "Nein",
+      "expected_norms": ["§286_Abs4"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "§ 286 IV — no Verzug if Schuldner cannot be blamed"
+    },
+    {
+      "id": "TC-006",
+      "category": "Treu und Glauben",
+      "sachverhalt": "Vertragspartner V möchte wissen, ob der Grundsatz von Treu und Glauben auf sein Schuldverhältnis Anwendung findet.",
+      "expected_verdict": "Ja",
+      "expected_norms": ["§242", "§242_Abs1"],
+      "expected_concept_types": ["Tatbestandsmerkmal"],
+      "notes": "§ 242 BGB — Treu und Glauben applies to all obligations"
+    }
+  ]
+}
+</code>
+
+versioning.py:
+<code>
+"""
+Versioning Agent — Stage 3: Legal Time Travel
+Compares two versions of a law using text-diff algorithms.
+Updates only changed nodes in the Knowledge Graph.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from typing import Any, Dict, List, Optional, Tuple
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from state import StructuralNode, VersionDiff
+
+from extractor import parse_structural_tree
+
+
+
+# ─────────────────────────────────────────────
+#  Text Diff Utilities
+# ─────────────────────────────────────────────
+
+def _normalize(text: str) -> str:
+    """Normalize text for comparison (lowercase, no extra whitespace)."""
+    return re.sub(r"\s+", " ", text.strip().lower())
+
+
+def _sentence_diff(text_v1: str, text_v2: str) -> List[Dict]:
+    """
+    Compute sentence-level diff between two texts.
+    Returns list of {type, content} where type ∈ {equal, added, removed}.
+    """
+    sent_v1 = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text_v1) if s.strip()]
+    sent_v2 = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text_v2) if s.strip()]
+
+    matcher = difflib.SequenceMatcher(
+        None,
+        [_normalize(s) for s in sent_v1],
+        [_normalize(s) for s in sent_v2],
+        autojunk=False,
+    )
+
+    result = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            for s in sent_v1[i1:i2]:
+                result.append({"type": "equal", "content": s})
+        elif tag == "replace":
+            for s in sent_v1[i1:i2]:
+                result.append({"type": "removed", "content": s})
+            for s in sent_v2[j1:j2]:
+                result.append({"type": "added", "content": s})
+        elif tag == "insert":
+            for s in sent_v2[j1:j2]:
+                result.append({"type": "added", "content": s})
+        elif tag == "delete":
+            for s in sent_v1[i1:i2]:
+                result.append({"type": "removed", "content": s})
+
+    return result
+
+
+def _compute_similarity(text_v1: str, text_v2: str) -> float:
+    """SequenceMatcher similarity ratio."""
+    return difflib.SequenceMatcher(
+        None, _normalize(text_v1), _normalize(text_v2)
+    ).ratio()
+
+
+def _assess_impact(similarity: float, node_type: str) -> str:
+    """Classify change impact level."""
+    if node_type == "Paragraph" or similarity < 0.5:
+        return "critical"
+    elif similarity < 0.85:
+        return "significant"
+    else:
+        return "minor"
+
+
+# ─────────────────────────────────────────────
+#  Main Versioning Logic
+# ─────────────────────────────────────────────
+
+def run_versioning(
+    raw_text_v1: str,
+    raw_text_v2: str,
+) -> Dict[str, Any]:
+    """
+    Compare two law versions and produce a VersionDiff.
+    Returns diff_report and update_plan for the Knowledge Graph.
+    """
+
+    # Parse both versions
+    nodes_v1, _ = parse_structural_tree(raw_text_v1, version_tag="v1")
+    nodes_v2, _ = parse_structural_tree(raw_text_v2, version_tag="v2")
+
+    # Index by node_id
+    index_v1: Dict[str, StructuralNode] = {n.node_id: n for n in nodes_v1}
+    index_v2: Dict[str, StructuralNode] = {n.node_id: n for n in nodes_v2}
+
+    ids_v1 = set(index_v1.keys())
+    ids_v2 = set(index_v2.keys())
+
+    added_norms = list(ids_v2 - ids_v1)
+    deleted_norms = list(ids_v1 - ids_v2)
+    common_ids = ids_v1 & ids_v2
+
+    amended_norms = []
+    unchanged_norms = []
+
+    for nid in common_ids:
+        n1 = index_v1[nid]
+        n2 = index_v2[nid]
+        similarity = _compute_similarity(n1.text, n2.text)
+
+        if similarity >= 0.99:
+            unchanged_norms.append(nid)
+        else:
+            diff_lines = _sentence_diff(n1.text, n2.text)
+            impact = _assess_impact(similarity, n1.node_type)
+            amended_norms.append({
+                "node_id": nid,
+                "old_text": n1.text,
+                "new_text": n2.text,
+                "similarity": round(similarity, 3),
+                "impact_level": impact,
+                "diff": diff_lines,
+                "retroactivity": impact in {"critical", "significant"},
+            })
+
+    # Build Knowledge Graph update plan
+    update_plan = []
+    for nid in added_norms:
+        update_plan.append({
+            "op": "INSERT",
+            "node_id": nid,
+            "reason": "New norm in v2 — embed and index",
+        })
+    for nid in deleted_norms:
+        update_plan.append({
+            "op": "ARCHIVE",
+            "node_id": nid,
+            "reason": "Norm removed in v2 — archive, keep for time-travel",
+        })
+    for change in amended_norms:
+        update_plan.append({
+            "op": "UPDATE_EMBEDDING",
+            "node_id": change["node_id"],
+            "reason": f"Text changed (sim={change['similarity']}) — re-embed node",
+            "impact": change["impact_level"],
+        })
+
+    diff = VersionDiff(
+        added_norms=added_norms,
+        deleted_norms=deleted_norms,
+        amended_norms=amended_norms,
+        unchanged_norms=unchanged_norms,
+        update_plan=update_plan,
+    )
+
+    return {
+        "version_diff": diff,
+    }
+
+
+def format_diff_for_display(diff: VersionDiff) -> str:
+    """Format version diff as human-readable report."""
+    lines = [
+        "═" * 60,
+        "  LEGAL TIME MACHINE — VERSION COMPARISON REPORT",
+        "═" * 60,
+        f"  Added norms:    {len(diff.added_norms)}",
+        f"  Deleted norms:  {len(diff.deleted_norms)}",
+        f"  Amended norms:  {len(diff.amended_norms)}",
+        f"  Unchanged:      {len(diff.unchanged_norms)}",
+        "",
+    ]
+
+    if diff.amended_norms:
+        lines.append("AMENDMENTS:")
+        for change in diff.amended_norms:
+            lines.append(f"\n  [{change['impact_level'].upper()}] {change['node_id']}")
+            lines.append(f"  Similarity: {change['similarity']:.1%}")
+            for d in change.get("diff", [])[:4]:
+                prefix = "+" if d["type"] == "added" else "-" if d["type"] == "removed" else " "
+                lines.append(f"  {prefix} {d['content'][:80]}")
+
+    return "\n".join(lines)
+</code>
+
+app.py:
+<code>
+"""
+Streamlit UI — Legal Knowledge Extraction & Norm-Matching System
+Interview-ready dashboard with 4 pipeline stages + chat interface.
+"""
+
+import json
+import sys
+import time
+from pathlib import Path
+
+# Ensure project root is on path
+ROOT = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(ROOT))
+
+try:
+    import streamlit as st
+except ImportError:
+    raise SystemExit("Install streamlit: pip install streamlit")
+
+from extractor import run_extractor
+from concept_extractor import run_concept_extractor
+from versioning import run_versioning, format_diff_for_display
+from norm_matcher import run_norm_matcher, run_norm_matcher_llm
+from critic import run_critic, run_critic_llm
+# Backward-compat: vector_store.py may or may not expose get_vector_store.
+# Provide a minimal in-memory fallback if import fails.
+try:
+    from vector_store import get_vector_store  # type: ignore
+except Exception:
+
+    class _FallbackVectorStore:
+        def __init__(self):
+            self.total_nodes = 0
+            self.paragraphs = 0
+            self.absätze = 0
+            self.sätze = 0
+            self.concept_nodes = 0
+
+        def index_nodes(self, nodes):
+            self.total_nodes = len(nodes)
+            self.paragraphs = sum(1 for n in nodes if getattr(n, 'node_type', '') == 'Paragraph')
+            self.absätze = sum(1 for n in nodes if getattr(n, 'node_type', '') == 'Absatz')
+            self.sätze = sum(1 for n in nodes if getattr(n, 'node_type', '') == 'Satz')
+
+        def index_concepts(self, concept_nodes):
+            self.concept_nodes = len(concept_nodes)
+
+        def get_stats(self):
+            return {
+                'total_nodes': self.total_nodes,
+                'paragraphs': self.paragraphs,
+                'absätze': self.absätze,
+                'sätze': self.sätze,
+                'concept_nodes': self.concept_nodes,
+            }
+
+    _GLOBAL_STORE = _FallbackVectorStore()
+
+    def get_vector_store():
+        return _GLOBAL_STORE
+
+
+
+# ─────────────────────────────────────────────
+#  Page Config
+# ─────────────────────────────────────────────
+
+st.set_page_config(
+    page_title="LexAgent — Legal AI Pipeline",
+    page_icon="⚖️",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+# ─────────────────────────────────────────────
+#  CSS Styling
+# ─────────────────────────────────────────────
+
+st.markdown("""
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&display=swap');
+
+  :root {
+    --navy: #0B1F3A;
+    --gold: #C9A84C;
+    --gold-light: #E8C97A;
+    --slate: #1E3A5F;
+    --cream: #F5F0E8;
+    --text-dark: #1A1A2E;
+    --success: #2D6A4F;
+    --warn: #B85C38;
+    --mid: #4A6FA5;
+  }
+
+  html, body, [class*="css"] { font-family: 'Outfit', sans-serif; }
+
+  /* Header */
+  .lex-header {
+    background: linear-gradient(135deg, #0B1F3A 0%, #1E3A5F 60%, #2A4A6F 100%);
+    padding: 2rem 2.5rem 1.8rem;
+    border-radius: 12px;
+    margin-bottom: 1.5rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .lex-header::before {
+    content: "§";
+    position: absolute;
+    right: 2rem;
+    top: -0.5rem;
+    font-family: 'EB Garamond', serif;
+    font-size: 9rem;
+    color: rgba(201,168,76,0.12);
+    line-height: 1;
+  }
+  .lex-header h1 {
+    font-family: 'EB Garamond', serif;
+    font-size: 2.2rem;
+    color: #E8C97A;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+  .lex-header p {
+    color: rgba(255,255,255,0.65);
+    font-size: 0.9rem;
+    margin: 0.4rem 0 0;
+    font-weight: 300;
+  }
+
+  /* Stage cards */
+  .stage-card {
+    background: white;
+    border: 1px solid #E2E8F0;
+    border-left: 4px solid var(--gold);
+    border-radius: 8px;
+    padding: 1rem 1.25rem;
+    margin-bottom: 0.75rem;
+  }
+  .stage-card h4 {
+    margin: 0 0 0.3rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--navy);
+  }
+  .stage-card p {
+    margin: 0;
+    font-size: 0.8rem;
+    color: #64748B;
+  }
+
+  /* Node pills */
+  .node-pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    margin: 2px;
+  }
+  .pill-gesetz   { background: #1E3A5F; color: white; }
+  .pill-paragraph { background: #C9A84C; color: white; }
+  .pill-absatz   { background: #4A6FA5; color: white; }
+  .pill-satz     { background: #E2E8F0; color: #334155; }
+  .pill-amended  { background: #FEF3C7; color: #92400E; border: 1px solid #F59E0B; }
+
+  /* Concept badges */
+  .badge-tatbestand { background: #DBEAFE; color: #1E40AF; border-radius: 4px; padding: 2px 8px; font-size: 0.73rem; }
+  .badge-rechtsfolge { background: #D1FAE5; color: #065F46; border-radius: 4px; padding: 2px 8px; font-size: 0.73rem; }
+
+  /* Subsumption steps */
+  .step-card {
+    border-left: 3px solid;
+    padding: 0.6rem 1rem;
+    margin: 0.4rem 0;
+    border-radius: 0 6px 6px 0;
+    font-size: 0.83rem;
+  }
+  .step-obersatz   { border-color: #1E3A5F; background: #EFF6FF; }
+  .step-definition { border-color: #C9A84C; background: #FFFBEB; }
+  .step-subsumtion { border-color: #4A6FA5; background: #F0F9FF; }
+  .step-ergebnis   { border-color: #2D6A4F; background: #ECFDF5; }
+
+  /* Verdict banner */
+  .verdict-yes  { background: #ECFDF5; border: 2px solid #059669; border-radius: 10px; padding: 1rem 1.5rem; }
+  .verdict-no   { background: #FEF2F2; border: 2px solid #DC2626; border-radius: 10px; padding: 1rem 1.5rem; }
+  .verdict-unk  { background: #FFFBEB; border: 2px solid #D97706; border-radius: 10px; padding: 1rem 1.5rem; }
+
+  /* Quality score ring */
+  .score-ring {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.4rem; font-weight: 700;
+    margin: 0 auto;
+  }
+
+  /* Chat */
+  .chat-user {
+    background: #EFF6FF;
+    border-radius: 12px 12px 4px 12px;
+    padding: 0.75rem 1rem;
+    margin: 0.5rem 0;
+    text-align: right;
+    font-size: 0.87rem;
+  }
+  .chat-bot {
+    background: white;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px 12px 12px 4px;
+    padding: 0.75rem 1rem;
+    margin: 0.5rem 0;
+    font-size: 0.87rem;
+  }
+
+  /* Diff colors */
+  .diff-added   { background: #D1FAE5; color: #065F46; padding: 2px 4px; border-radius: 3px; }
+  .diff-removed { background: #FEE2E2; color: #991B1B; padding: 2px 4px; border-radius: 3px; text-decoration: line-through; }
+  .diff-equal   { color: #64748B; }
+
+  /* Metric tiles */
+  .metric-tile {
+    background: white;
+    border-radius: 8px;
+    padding: 0.75rem 1rem;
+    border: 1px solid #E2E8F0;
+    text-align: center;
+  }
+  .metric-tile .val { font-size: 1.8rem; font-weight: 700; color: var(--navy); }
+  .metric-tile .lbl { font-size: 0.72rem; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.05em; }
+
+  /* Hide Streamlit defaults */
+  #MainMenu, footer { visibility: hidden; }
+  .stDeployButton { display: none; }
+</style>
+""", unsafe_allow_html=True)
+
+# ─────────────────────────────────────────────
+#  Session State Init
+# ─────────────────────────────────────────────
+
+def _init_state():
+    defaults = {
+        "structural_nodes": [],
+        "concept_nodes": [],
+        "cross_refs": [],
+        "version_diff": None,
+        "subsumption_result": None,
+        "critic_report": None,
+        "matched_norms": [],
+        "pipeline_run": False,
+        "chat_history": [],
+        "api_key": "",
+        "use_llm": False,
+    }
+    for k, v in defaults.items():
+        if k not in st.session_state:
+            st.session_state[k] = v
+
+_init_state()
+
+# ─────────────────────────────────────────────
+#  Sidebar
+# ─────────────────────────────────────────────
+
+with st.sidebar:
+    st.markdown("""
+    <div style="text-align:center; padding: 1rem 0 0.5rem;">
+      <div style="font-size:2.2rem;">⚖️</div>
+      <div style="font-family:'EB Garamond',serif; font-size:1.2rem; color:#0B1F3A; font-weight:600;">LexAgent</div>
+      <div style="font-size:0.7rem; color:#94A3B8; margin-top:2px;">Legal Knowledge System v1.0</div>
+    </div>
+    """, unsafe_allow_html=True)
+
+    st.divider()
+
+    page = st.radio(
+        "Navigation",
+        ["🏠 Overview", "⚙️ Pipeline", "🕰️ Time Travel", "💬 Chat (Subsumption)", "📊 Evals"],
+        label_visibility="collapsed",
+    )
+
+    st.divider()
+
+    with st.expander("⚙️ Settings", expanded=False):
+        api_key = st.text_input(
+            "Anthropic API Key",
+            type="password",
+            value=st.session_state.api_key,
+            help="Optional: enables LLM-powered agents",
+        )
+        if api_key:
+            st.session_state.api_key = api_key
+            st.session_state.use_llm = True
+
+        law_version = st.selectbox("Law Version", ["v1 (2019)", "v2 (2024 — Amended)"])
+        st.session_state.law_version = "v1" if "v1" in law_version else "v2"
+
+    st.markdown("""
+    <div style="margin-top:2rem; font-size:0.7rem; color:#94A3B8; text-align:center;">
+      Built with LangGraph · ChromaDB · Anthropic<br>
+      GitHub Codespaces · Databricks Ready
+    </div>
+    """, unsafe_allow_html=True)
+
+# ─────────────────────────────────────────────
+#  Helper: Run Full Pipeline
+# ─────────────────────────────────────────────
+
+@st.cache_data(show_spinner=False)
+def _load_law(version: str) -> str:
+    fname = f"data/sample_law_{version}.txt"
+    try:
+        with open(ROOT / fname, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return "§ 1 Demo\n(1) Dies ist ein Testgesetz. Der Schuldner ist verpflichtet zu leisten."
+
+
+def run_pipeline(version: str = "v1"):
+    """Execute the full 4-stage pipeline and store results."""
+    raw = _load_law(version)
+    store = get_vector_store()
+
+    with st.status("Running Legal AI Pipeline…", expanded=True) as status:
+        st.write("📂 Stage 1: Ingestion & Structural Parsing…")
+        time.sleep(0.3)
+        ext_result = run_extractor(raw, version)
+        nodes = ext_result["structural_nodes"]
+        st.session_state.structural_nodes = nodes
+        st.write(f"  ✅ {len(nodes)} structural nodes extracted")
+
+        st.write("🧠 Stage 2: Semantic Enrichment — Concept Extraction…")
+        time.sleep(0.3)
+        concept_result = run_concept_extractor(nodes)
+        st.session_state.concept_nodes = concept_result["concept_nodes"]
+        st.session_state.cross_refs = concept_result["cross_references"]
+
+        # Index in vector store
+        store.index_nodes(nodes)
+        store.index_concepts(concept_result["concept_nodes"])
+        st.write(f"  ✅ {len(concept_result['concept_nodes'])} concept nodes")
+
+        st.write("🕰️ Stage 3: Legal Time Machine (comparing v1 → v2)…")
+        time.sleep(0.3)
+        raw_v2 = _load_law("v2")
+        diff_result = run_versioning(raw, raw_v2)
+        st.session_state.version_diff = diff_result["version_diff"]
+        diff = st.session_state.version_diff
+        st.write(f"  ✅ {len(diff.amended_norms)} amended, {len(diff.added_norms)} added")
+
+        status.update(label="✅ Pipeline Complete!", state="complete", expanded=False)
+
+    st.session_state.pipeline_run = True
+    st.session_state.law_raw = raw
+
+
+# ─────────────────────────────────────────────
+#  PAGE: Overview
+# ─────────────────────────────────────────────
+
+if "Overview" in page:
+    st.markdown("""
+    <div class="lex-header">
+      <h1>Legal Knowledge Extraction & Norm-Matching</h1>
+      <p>Agentic AI Pipeline · LangGraph · ChromaDB · Hierarchical Subsumption · Legal Time Travel</p>
+    </div>
+    """, unsafe_allow_html=True)
+
+    # Architecture diagram via mermaid-like text
+    c1, c2 = st.columns([2, 1])
+    with c1:
+        st.markdown("### 🏗️ System Architecture")
+        st.markdown("""
+        The pipeline consists of **four modular stages**, each implemented as a dedicated LangGraph node:
+        """)
+
+        stages = [
+            ("1", "🗂️ Digital Twin — Ingestion & Parsing",
+             "Loads raw statutory text → builds Structural Tree (Gesetz → § → Absatz → Satz). Every sentence receives a unique machine-readable ID."),
+            ("2", "🧠 Semantic Enrichment — Concept Extraction",
+             "LLM agents extract Tatbestandsmerkmale (conditions) and Rechtsfolge (consequences), turning dead text into a Living Knowledge Graph."),
+            ("3", "🕰️ Legal Time Machine — Versioning",
+             "Myers diff algorithm compares law versions. Only changed nodes are re-embedded. Enables evaluating past cases with historically-correct law."),
+            ("4", "⚖️ Automated Subsumption — Decision Engine",
+             "Hybrid BM25 + vector search retrieves relevant norms. Critic Agent performs Materielle Prüfung and scores reasoning quality 0–100."),
+        ]
+
+        for num, title, desc in stages:
+            st.markdown(f"""
+            <div class="stage-card">
+              <h4>Stage {num}: {title}</h4>
+              <p>{desc}</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+    with c2:
+        st.markdown("### 📐 Tech Stack")
+        stack = {
+            "Orchestration": "LangGraph State Machine",
+            "LLM": "Claude Sonnet (Anthropic)",
+            "Vector DB": "ChromaDB / Pinecone",
+            "Retrieval": "BM25 + TF-IDF Hybrid",
+            "Diff": "Myers Algorithm",
+            "UI": "Streamlit",
+            "Config": "YAML (agents + tasks)",
+            "CI/CD": "GitHub Actions",
+            "Cloud": "Databricks / Codespaces",
+        }
+        for k, v in stack.items():
+            st.markdown(f"""
+            <div style="display:flex;justify-content:space-between;padding:5px 8px;
+                        border-bottom:1px solid #F1F5F9;font-size:0.8rem;">
+              <span style="color:#64748B;font-weight:500;">{k}</span>
+              <span style="color:#0B1F3A;font-weight:600;">{v}</span>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        st.markdown("### 🗂️ Key Concepts")
+        for label, kind in [
+            ("Tatbestandsmerkmal", "badge-tatbestand"),
+            ("Rechtsfolge", "badge-rechtsfolge"),
+        ]:
+            st.markdown(f'<span class="{kind}">{label}</span>', unsafe_allow_html=True)
+
+    st.divider()
+    st.markdown("### 🔑 Hierarchy Parsing Example")
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        st.markdown('<span class="node-pill pill-gesetz">Gesetz (Law)</span><br><small>Root node — entire statute</small>', unsafe_allow_html=True)
+    with col2:
+        st.markdown('<span class="node-pill pill-paragraph">Paragraph §</span><br><small>§ 280 BGB</small>', unsafe_allow_html=True)
+    with col3:
+        st.markdown('<span class="node-pill pill-absatz">Absatz (Abs.)</span><br><small>§ 280 Abs. 1</small>', unsafe_allow_html=True)
+    with col4:
+        st.markdown('<span class="node-pill pill-satz">Satz (Sentence)</span><br><small>§ 280 Abs. 1 Satz 1</small>', unsafe_allow_html=True)
+
+# ─────────────────────────────────────────────
+#  PAGE: Pipeline
+# ─────────────────────────────────────────────
+
+elif "Pipeline" in page:
+    st.markdown("## ⚙️ Pipeline Execution")
+
+    version = st.session_state.get("law_version", "v1")
+
+    if st.button("▶ Run Full Pipeline", type="primary", use_container_width=True):
+        run_pipeline(version)
+
+    if st.session_state.pipeline_run:
+        nodes = st.session_state.structural_nodes
+        concepts = st.session_state.concept_nodes
+        store = get_vector_store()
+        stats = store.get_stats()
+
+        # Metrics row
+        m_cols = st.columns(5)
+        tiles = [
+            (stats["total_nodes"], "Total Nodes"),
+            (stats["paragraphs"], "Paragraphs §"),
+            (stats["absätze"], "Absätze"),
+            (stats["sätze"], "Sätze"),
+            (stats["concept_nodes"], "Concepts"),
+        ]
+        for col, (val, lbl) in zip(m_cols, tiles):
+            with col:
+                st.markdown(f"""
+                <div class="metric-tile">
+                  <div class="val">{val}</div>
+                  <div class="lbl">{lbl}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # Stage tabs
+        t1, t2, t3 = st.tabs(["🗂️ Structural Nodes", "🧠 Concept Nodes", "📊 Cross-References"])
+
+        with t1:
+            st.markdown("#### Hierarchy Tree")
+            type_colors = {
+                "Gesetz": "pill-gesetz",
+                "Paragraph": "pill-paragraph",
+                "Absatz": "pill-absatz",
+                "Satz": "pill-satz",
+            }
+            for node in nodes[:40]:
+                indent = "&nbsp;" * (node.depth * 4)
+                pill_class = type_colors.get(node.node_type, "pill-satz")
+                amended_tag = '<span class="node-pill pill-amended">AMENDED</span>' if node.is_amended else ""
+                st.markdown(
+                    f"{indent}"
+                    f'<span class="node-pill {pill_class}">{node.node_type}</span> '
+                    f'<code style="font-size:0.75rem;color:#475569;">{node.node_id}</code> '
+                    f'{amended_tag} '
+                    f'<span style="font-size:0.8rem;color:#334155;">{node.text[:80]}</span>',
+                    unsafe_allow_html=True,
+                )
+
+            if len(nodes) > 40:
+                st.caption(f"Showing 40 of {len(nodes)} nodes")
+
+        with t2:
+            st.markdown("#### Extracted Legal Concepts")
+            tatbestand = [c for c in concepts if c.concept_type == "Tatbestandsmerkmal"]
+            rechtsfolge = [c for c in concepts if c.concept_type == "Rechtsfolge"]
+
+            c_col1, c_col2 = st.columns(2)
+            with c_col1:
+                st.markdown(f"**Tatbestandsmerkmale** ({len(tatbestand)})")
+                for c in tatbestand[:10]:
+                    st.markdown(
+                        f'<span class="badge-tatbestand">{c.sub_type}</span> '
+                        f'<small style="color:#475569;">{c.source_node_id}</small><br>'
+                        f'<span style="font-size:0.8rem;">{c.text[:90]}</span>',
+                        unsafe_allow_html=True,
+                    )
+                    st.markdown("---")
+
+            with c_col2:
+                st.markdown(f"**Rechtsfolgen** ({len(rechtsfolge)})")
+                for c in rechtsfolge[:10]:
+                    st.markdown(
+                        f'<span class="badge-rechtsfolge">{c.sub_type}</span> '
+                        f'<small style="color:#475569;">{c.source_node_id}</small><br>'
+                        f'<span style="font-size:0.8rem;">{c.text[:90]}</span>',
+                        unsafe_allow_html=True,
+                    )
+                    st.markdown("---")
+
+        with t3:
+            st.markdown("#### Cross-References (Verweise)")
+            refs = st.session_state.cross_refs
+            if refs:
+                for ref in refs[:20]:
+                    st.markdown(
+                        f'<span style="font-size:0.82rem;">'
+                        f'<code>{ref["source"]}</code> → '
+                        f'<code style="color:#C9A84C;">{ref["target"]}</code>'
+                        f'</span>',
+                        unsafe_allow_html=True,
+                    )
+            else:
+                st.info("No cross-references found in corpus.")
+
+    else:
+        st.info("⬆️ Click 'Run Full Pipeline' to execute all four stages.")
+
+# ─────────────────────────────────────────────
+#  PAGE: Time Travel
+# ─────────────────────────────────────────────
+
+elif "Time Travel" in page:
+    st.markdown("## 🕰️ Legal Time Machine")
+    st.markdown("""
+    Compare law versions to see exactly what changed.
+    **Legal Time Travel** lets you evaluate a case under historically-applicable law.
+    """)
+
+    if not st.session_state.pipeline_run:
+        st.warning("Run the pipeline first (⚙️ Pipeline tab).")
+    else:
+        diff = st.session_state.version_diff
+        if not diff:
+            st.error("Version diff not available.")
+        else:
+            # Summary cards
+            d_cols = st.columns(4)
+            summary = [
+                (len(diff.added_norms), "➕ Added", "#ECFDF5", "#059669"),
+                (len(diff.deleted_norms), "➖ Deleted", "#FEF2F2", "#DC2626"),
+                (len(diff.amended_norms), "✏️ Amended", "#FFFBEB", "#D97706"),
+                (len(diff.unchanged_norms), "✔ Unchanged", "#EFF6FF", "#3B82F6"),
+            ]
+            for col, (val, lbl, bg, color) in zip(d_cols, summary):
+                with col:
+                    st.markdown(f"""
+                    <div style="background:{bg};border-radius:8px;padding:0.8rem;text-align:center;border:1px solid {color}30;">
+                      <div style="font-size:2rem;font-weight:700;color:{color};">{val}</div>
+                      <div style="font-size:0.8rem;color:#64748B;">{lbl}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
+
+            st.markdown("<br>", unsafe_allow_html=True)
+
+            if diff.amended_norms:
+                st.markdown("### ✏️ Amendment Details")
+                for change in diff.amended_norms:
+                    impact = change["impact_level"]
+                    impact_colors = {"critical": "#DC2626", "significant": "#D97706", "minor": "#059669"}
+                    color = impact_colors.get(impact, "#64748B")
+
+                    with st.expander(
+                        f"[{impact.upper()}] {change['node_id']} — Similarity: {change['similarity']:.1%}"
+                    ):
+                        col_a, col_b = st.columns(2)
+                        with col_a:
+                            st.markdown("**v1 (2019)**")
+                            st.markdown(
+                                f'<div style="background:#FEF2F2;padding:0.75rem;border-radius:6px;'
+                                f'font-size:0.8rem;font-family:\'JetBrains Mono\',monospace;">'
+                                f'{change["old_text"][:300]}</div>',
+                                unsafe_allow_html=True,
+                            )
+                        with col_b:
+                            st.markdown("**v2 (2024 — Amended)**")
+                            st.markdown(
+                                f'<div style="background:#ECFDF5;padding:0.75rem;border-radius:6px;'
+                                f'font-size:0.8rem;font-family:\'JetBrains Mono\',monospace;">'
+                                f'{change["new_text"][:300]}</div>',
+                                unsafe_allow_html=True,
+                            )
+
+                        st.markdown("**Diff (sentence-level)**")
+                        for d in change.get("diff", [])[:6]:
+                            css_class = f"diff-{d['type']}"
+                            st.markdown(
+                                f'<span class="{css_class}">{d["content"][:120]}</span><br>',
+                                unsafe_allow_html=True,
+                            )
+
+                        retro = "⚠️ Yes — affects past cases" if change.get("retroactivity") else "✅ No"
+                        st.markdown(f"**Retroactivity:** {retro}")
+
+            if diff.added_norms:
+                st.markdown("### ➕ Added Norms (v2 only)")
+                for nid in diff.added_norms:
+                    st.markdown(f'<span class="node-pill pill-paragraph">NEW</span> <code>{nid}</code>', unsafe_allow_html=True)
+
+            st.markdown("### 🗃️ Knowledge Graph Update Plan")
+            for op in diff.update_plan[:12]:
+                icon = {"INSERT": "➕", "ARCHIVE": "🗄️", "UPDATE_EMBEDDING": "🔄"}.get(op["op"], "•")
+                st.markdown(
+                    f'{icon} `{op["op"]}` → **{op["node_id"]}** — _{op["reason"]}_',
+                    unsafe_allow_html=True,
+                )
+
+# ─────────────────────────────────────────────
+#  PAGE: Chat (Subsumption)
+# ─────────────────────────────────────────────
+
+elif "Chat" in page:
+    st.markdown("## 💬 Materielle Prüfung — Subsumption Chat")
+    st.markdown("""
+    Enter a **Sachverhalt** (fact pattern) to receive a full Hierarchical Subsumption
+    with Materielle Prüfung by the Critic Agent.
+    """)
+
+    if not st.session_state.pipeline_run:
+        st.warning("Run the pipeline first (⚙️ Pipeline tab) to load norms.")
+        with st.expander("Quick-start: Run pipeline now"):
+            if st.button("Run Pipeline", type="primary"):
+                run_pipeline()
+
+    # Example queries
+    st.markdown("**💡 Example Sachverhalte:**")
+    ex_col1, ex_col2, ex_col3 = st.columns(3)
+    examples = [
+        "Käufer K hat eine Rechnung am 1.3.2024 erhalten. Er hat bis zum 1.4.2024 nicht gezahlt. Kommt K in Verzug?",
+        "Verkäufer V verletzt eine vertragliche Pflicht. Kann Käufer K Schadensersatz verlangen?",
+        "Schulze fährt fahrlässig in das Auto von Müller. Müller erleidet einen Schaden. Was sind die Ansprüche?",
+    ]
+    for col, ex in zip([ex_col1, ex_col2, ex_col3], examples):
+        with col:
+            if st.button(ex[:45] + "…", key=f"ex_{ex[:20]}", use_container_width=True):
+                st.session_state._prefill_query = ex
+
+    # Chat display
+    st.markdown("---")
+    chat_container = st.container()
+    with chat_container:
+        for msg in st.session_state.chat_history:
+            if msg["role"] == "user":
+                st.markdown(f'<div class="chat-user">👤 {msg["content"]}</div>', unsafe_allow_html=True)
+            else:
+                st.markdown(f'<div class="chat-bot">⚖️ {msg["content"]}</div>', unsafe_allow_html=True)
+
+    # Input
+    prefill = st.session_state.pop("_prefill_query", "")
+    query = st.text_area(
+        "Sachverhalt eingeben:",
+        value=prefill,
+        height=100,
+        placeholder="Beschreiben Sie den Sachverhalt…",
+    )
+
+    target_date = st.text_input(
+        "Legal Time Travel — Target Date (optional)",
+        placeholder="e.g. 2019-06-01 — evaluate under that era's law",
+    )
+
+    if st.button("⚖️ Analyse ausführen", type="primary", use_container_width=True):
+        if not query.strip():
+            st.warning("Bitte Sachverhalt eingeben.")
+        else:
+            st.session_state.chat_history.append({"role": "user", "content": query})
+
+            nodes = st.session_state.structural_nodes
+            concepts = st.session_state.concept_nodes
+
+            if not nodes:
+                # Auto-run pipeline
+                run_pipeline()
+                nodes = st.session_state.structural_nodes
+                concepts = st.session_state.concept_nodes
+
+            with st.spinner("Subsumtion wird durchgeführt…"):
+                if st.session_state.use_llm and st.session_state.api_key:
+                    match_result = run_norm_matcher_llm(
+                        query, nodes, concepts,
+                        target_date=target_date or None,
+                        api_key=st.session_state.api_key,
+                    )
+                else:
+                    match_result = run_norm_matcher(
+                        query, nodes, concepts,
+                        target_date=target_date or None,
+                    )
+
+                result = match_result["subsumption_result"]
+                critic_result = run_critic(result, nodes, query)
+                report = critic_result["critic_report"]
+
+                st.session_state.subsumption_result = result
+                st.session_state.critic_report = report
+                st.session_state.matched_norms = match_result["matched_norms"]
+
+                bot_reply = f"**Ergebnis:** {result.verdict} (Konfidenz: {result.confidence:.0%}) | Qualitätsscore: {report.quality_score:.0f}/100"
+                st.session_state.chat_history.append({"role": "bot", "content": bot_reply})
+
+            st.rerun()
+
+    # Show full analysis if available
+    if st.session_state.subsumption_result:
+        result = st.session_state.subsumption_result
+        report = st.session_state.critic_report
+
+        st.markdown("---")
+        st.markdown("### 📋 Vollständige Subsumtionsanalyse")
+
+        # Verdict banner
+        if "ja" in result.verdict.lower() or "besteht" in result.verdict.lower():
+            banner_cls = "verdict-yes"
+            icon = "✅"
+        elif "nein" in result.verdict.lower():
+            banner_cls = "verdict-no"
+            icon = "❌"
+        else:
+            banner_cls = "verdict-unk"
+            icon = "⚠️"
+
+        st.markdown(f"""
+        <div class="{banner_cls}">
+          <h3 style="margin:0;">{icon} {result.verdict}</h3>
+          <p style="margin:0.3rem 0 0;opacity:0.8;">
+            Konfidenz: {result.confidence:.0%} &nbsp;|&nbsp;
+            Zitierte Normen: {', '.join(result.cited_norms[:5])}
+          </p>
+        </div>
+        """, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # Reasoning chain
+        r_col, c_col = st.columns([3, 2])
+
+        with r_col:
+            st.markdown("#### Subsumtionskette")
+            step_cls = {
+                "Obersatz": "step-obersatz",
+                "Definition": "step-definition",
+                "Subsumtion": "step-subsumtion",
+                "Ergebnis": "step-ergebnis",
+            }
+            for step in result.reasoning_chain:
+                cls = step_cls.get(step.get("type", ""), "step-card")
+                label = step.get("type", "Step")
+                norm = step.get("norm_id", step.get("element", ""))
+                text = step.get("analysis", "")
+                st.markdown(f"""
+                <div class="step-card {cls}">
+                  <strong>{label}</strong>
+                  {f'<code style="font-size:0.73rem;margin-left:8px;">{norm}</code>' if norm else ''}
+                  <br><span style="color:#475569;">{text[:150]}</span>
+                </div>
+                """, unsafe_allow_html=True)
+
+            if result.open_questions:
+                st.markdown("**⚠️ Offene Fragen:**")
+                for q in result.open_questions:
+                    st.warning(q)
+
+        with c_col:
+            st.markdown("#### Materielle Prüfung — Critic Report")
+
+            # Quality score ring
+            score = report.quality_score
+            ring_color = "#059669" if score >= 80 else "#D97706" if score >= 65 else "#DC2626"
+            st.markdown(f"""
+            <div class="score-ring" style="border:6px solid {ring_color};color:{ring_color};">
+              {score:.0f}
+            </div>
+            <p style="text-align:center;font-size:0.75rem;color:#64748B;margin-top:4px;">Quality Score</p>
+            """, unsafe_allow_html=True)
+
+            # Dimension bars
+            dims = [
+                ("Completeness", report.completeness),
+                ("Correctness", report.correctness),
+                ("Consistency", report.consistency),
+                ("Citation", report.citation_accuracy),
+            ]
+            for dim, val in dims:
+                bar_color = "#059669" if val >= 75 else "#D97706" if val >= 55 else "#DC2626"
+                st.markdown(f"""
+                <div style="margin:6px 0;">
+                  <div style="display:flex;justify-content:space-between;font-size:0.78rem;">
+                    <span>{dim}</span><span style="color:{bar_color};font-weight:600;">{val}</span>
+                  </div>
+                  <div style="background:#E2E8F0;border-radius:4px;height:6px;">
+                    <div style="background:{bar_color};width:{val}%;height:100%;border-radius:4px;"></div>
+                  </div>
+                </div>
+                """, unsafe_allow_html=True)
+
+            st.markdown(f"<br>**{report.recommendation}**", unsafe_allow_html=True)
+
+            if report.error_sources:
+                st.markdown("**Fehlerquellen:**")
+                for err in report.error_sources:
+                    st.markdown(f"• {err}", unsafe_allow_html=True)
+
+# ─────────────────────────────────────────────
+#  PAGE: Evals
+# ─────────────────────────────────────────────
+
+elif "Evals" in page:
+    st.markdown("## 📊 Automated Evals — Reasoning Accuracy")
+
+    eval_cases = [
+        {
+            "id": "TC-001",
+            "sachverhalt": "Schuldner S zahlt eine fällige Rechnung von EUR 5.000 nicht. Gläubiger G hat gemahnt.",
+            "expected_verdict": "Ja",
+            "expected_norms": ["§286", "§288"],
+            "category": "Verzug",
+        },
+        {
+            "id": "TC-002",
+            "sachverhalt": "Unternehmer U verletzt eine vertragliche Pflicht. Vertragspartner V erleidet EUR 10.000 Schaden.",
+            "expected_verdict": "Ja",
+            "expected_norms": ["§280"],
+            "category": "Schadensersatz",
+        },
+        {
+            "id": "TC-003",
+            "sachverhalt": "Fahrer F fährt fahrlässig in ein geparktes Auto. Eigentümer E fragt nach Schadensersatz.",
+            "expected_verdict": "Ja",
+            "expected_norms": ["§823"],
+            "category": "Deliktsrecht",
+        },
+    ]
+
+    if st.button("▶ Run Evals", type="primary"):
+        if not st.session_state.pipeline_run:
+            run_pipeline()
+
+        nodes = st.session_state.structural_nodes
+        concepts = st.session_state.concept_nodes
+
+        results_data = []
+        progress = st.progress(0)
+
+        for i, case in enumerate(eval_cases):
+            result = run_norm_matcher(case["sachverhalt"], nodes, concepts)
+            critic = run_critic(result["subsumption_result"], nodes, case["sachverhalt"])
+
+            sub = result["subsumption_result"]
+            crit = critic["critic_report"]
+
+            actual_verdict = "Ja" if "ja" in sub.verdict.lower() else "Nein"
+            verdict_match = actual_verdict == case["expected_verdict"]
+            norm_recall = len(
+                set(case["expected_norms"]) & set(sub.cited_norms)
+            ) / len(case["expected_norms"])
+
+            results_data.append({
+                "id": case["id"],
+                "category": case["category"],
+                "verdict_match": verdict_match,
+                "norm_recall": norm_recall,
+                "critic_score": crit.quality_score,
+                "sub": sub,
+            })
+            progress.progress((i + 1) / len(eval_cases))
+
+        st.success("Evals complete!")
+
+        # Summary
+        avg_score = sum(r["critic_score"] for r in results_data) / len(results_data)
+        avg_recall = sum(r["norm_recall"] for r in results_data) / len(results_data)
+        verdict_acc = sum(r["verdict_match"] for r in results_data) / len(results_data)
+
+        e_cols = st.columns(3)
+        metrics = [
+            (f"{verdict_acc:.0%}", "Verdict Accuracy"),
+            (f"{avg_recall:.0%}", "Norm Recall @2"),
+            (f"{avg_score:.0f}/100", "Avg Critic Score"),
+        ]
+        for col, (val, lbl) in zip(e_cols, metrics):
+            with col:
+                st.markdown(f"""
+                <div class="metric-tile">
+                  <div class="val">{val}</div>
+                  <div class="lbl">{lbl}</div>
+                </div>
+                """, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        for r in results_data:
+            verdict_icon = "✅" if r["verdict_match"] else "❌"
+            with st.expander(f"{verdict_icon} {r['id']} — {r['category']} | Critic: {r['critic_score']:.0f}"):
+                c1, c2 = st.columns(2)
+                with c1:
+                    st.metric("Norm Recall", f"{r['norm_recall']:.0%}")
+                    st.metric("Verdict Match", "✅ Yes" if r["verdict_match"] else "❌ No")
+                with c2:
+                    st.metric("Critic Score", f"{r['critic_score']:.0f}/100")
+                    st.metric("Cited Norms", len(r["sub"].cited_norms))
+    else:
+        st.info("Click 'Run Evals' to execute all test cases and measure pipeline accuracy.")
+
+        st.markdown("### 📋 Test Cases")
+        for case in eval_cases:
+            st.markdown(f"""
+            **{case['id']}** — *{case['category']}*
+            > {case['sachverhalt']}
+
+            Expected: `{case['expected_verdict']}` via `{', '.join(case['expected_norms'])}`
+            ---
+            """)
+</code>
+
+critic.py:
+<code>
+"""
+Critic Agent — Materielle Prüfung (Substantive Review)
+Scores the subsumption result across five quality dimensions.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, List, Optional
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
+from state import CriticReport, StructuralNode, SubsumptionResult
+
+
+
+# ─────────────────────────────────────────────
+#  Heuristic Scoring Rules
+# ─────────────────────────────────────────────
+
+def _score_completeness(
+    result: SubsumptionResult,
+    nodes: List[StructuralNode],
+    query: str,
+) -> int:
+    """Check if all relevant §§ were considered."""
+    score = 60
+
+    # Bonus: at least 2 norms cited
+    if len(result.cited_norms) >= 2:
+        score += 15
+    # Bonus: no open questions
+    if not result.open_questions:
+        score += 15
+    # Bonus: reasoning chain has all 4 steps
+    step_types = {step.get("type") for step in result.reasoning_chain}
+    if {"Obersatz", "Definition", "Subsumtion", "Ergebnis"}.issubset(step_types):
+        score += 10
+
+    return min(score, 100)
+
+
+def _score_correctness(result: SubsumptionResult) -> int:
+    """Check logical validity of the subsumption."""
+    score = 65
+    chain = result.reasoning_chain
+
+    # Has Obersatz?
+    if any(s.get("type") == "Obersatz" for s in chain):
+        score += 10
+    # Has concrete norm text?
+    if any(s.get("norm_text") for s in chain):
+        score += 10
+    # Confidence above threshold?
+    if result.confidence >= 0.75:
+        score += 10
+    # Verdict is concrete?
+    if result.verdict and "unklar" not in result.verdict.lower():
+        score += 5
+
+    return min(score, 100)
+
+
+def _score_consistency(result: SubsumptionResult) -> int:
+    """Check that verdict follows from reasoning."""
+    score = 70
+    last_step = None
+    for step in reversed(result.reasoning_chain):
+        if step.get("type") == "Ergebnis":
+            last_step = step
+            break
+
+    if last_step and "anspruch" in last_step.get("analysis", "").lower():
+        if "ja" in result.verdict.lower() or "besteht" in result.verdict.lower():
+            score += 20   # Ergebnis consistent with verdict
+    elif last_step:
+        score += 5        # Has Ergebnis but may be inconsistent
+
+    # Chain length bonus
+    if len(result.reasoning_chain) >= 6:
+        score += 10
+
+    return min(score, 100)
+
+
+def _score_citation(result: SubsumptionResult, nodes: List[StructuralNode]) -> int:
+    """Check that cited norms actually exist in the corpus."""
+    if not result.cited_norms:
+        return 40
+
+    existing_ids = {n.node_id for n in nodes}
+    valid = sum(1 for nid in result.cited_norms if nid in existing_ids)
+    ratio = valid / len(result.cited_norms)
+    base = 50 + int(ratio * 45)
+    return min(base + 5, 100)  # +5 for having citations at all
+
+
+def _collect_errors(
+    completeness: int,
+    correctness: int,
+    consistency: int,
+    citation: int,
+    result: SubsumptionResult,
+) -> List[str]:
+    errors = []
+    if completeness < 70:
+        errors.append("Unvollständige Normenauswahl — relevante §§ möglicherweise übersehen")
+    if correctness < 70:
+        errors.append("Subsumtionsfehler — logische Schritte unvollständig")
+    if consistency < 70:
+        errors.append("Widerspruch zwischen Begründung und Ergebnis")
+    if citation < 60:
+        errors.append("Zitierfehler — Normen nicht im Korpus verifizierbar")
+    if result.open_questions:
+        errors.append(f"Offene Fragen: {'; '.join(result.open_questions[:2])}")
+    return errors
+
+
+# ─────────────────────────────────────────────
+#  Main Entry Point
+# ─────────────────────────────────────────────
+
+def run_critic(
+    subsumption_result: SubsumptionResult,
+    structural_nodes: List[StructuralNode],
+    query: str,
+) -> Dict[str, Any]:
+    """
+    Run the Critic Agent heuristic scoring.
+    """
+    completeness = _score_completeness(subsumption_result, structural_nodes, query)
+    correctness = _score_correctness(subsumption_result)
+    consistency = _score_consistency(subsumption_result)
+    citation = _score_citation(subsumption_result, structural_nodes)
+
+    # Weighted quality score
+    quality = (
+        completeness * 0.25
+        + correctness * 0.30
+        + consistency * 0.25
+        + citation * 0.20
+    )
+
+    errors = _collect_errors(completeness, correctness, consistency, citation, subsumption_result)
+
+    if quality >= 85:
+        recommendation = "Analyse entspricht den Anforderungen der materiellen Prüfung."
+    elif quality >= 70:
+        recommendation = "Analyse ist ausreichend. Verbesserungen empfohlen."
+    else:
+        recommendation = "Erhebliche Mängel — Analyse muss überarbeitet werden."
+
+    report = CriticReport(
+        quality_score=round(quality, 1),
+        completeness=completeness,
+        correctness=correctness,
+        consistency=consistency,
+        citation_accuracy=citation,
+        error_sources=errors,
+        recommendation=recommendation,
+    )
+
+    return {"critic_report": report}
+
+
+def run_critic_llm(
+    subsumption_result: SubsumptionResult,
+    structural_nodes: List[StructuralNode],
+    query: str,
+    api_key: Optional[str] = None,
+) -> Dict[str, Any]:
+    """LLM-powered Critic via Anthropic API. Falls back to heuristic."""
+    try:
+        import anthropic
+        import yaml
+        import os
+
+        config_path = Path(__file__).parent.parent.parent / "config" / "agents.yaml"
+        with open(config_path) as f:
+            agent_cfg = yaml.safe_load(f)["critic_agent"]
+
+        client = anthropic.Anthropic(api_key=api_key or os.getenv("ANTHROPIC_API_KEY"))
+
+        analysis_str = json.dumps(
+            {
+                "verdict": subsumption_result.verdict,
+                "reasoning_chain": subsumption_result.reasoning_chain[:5],
+                "cited_norms": subsumption_result.cited_norms,
+            },
+            ensure_ascii=False,
+        )
+
+        prompt = (
+            f"SACHVERHALT: {query}\n\n"
+            f"SUBSUMTIONSANALYSE:\n{analysis_str}\n\n"
+            "Bewerte die Qualität. Antworte NUR mit JSON."
+        )
+
+        msg = client.messages.create(
+            model=agent_cfg["model"],
+            max_tokens=1024,
+            system=agent_cfg["system_prompt"],
+            messages=[{"role": "user", "content": prompt}],
+        )
+        raw = re.sub(r"```(?:json)?|```", "", msg.content[0].text).strip()
+        data = json.loads(raw)
+
+        report = CriticReport(
+            quality_score=float(data.get("quality_score", 75)),
+            completeness=int(data.get("completeness", 70)),
+            correctness=int(data.get("correctness", 70)),
+            consistency=int(data.get("consistency", 70)),
+            citation_accuracy=int(data.get("citation", 70)),
+            error_sources=data.get("fehlerquellen", []),
+            recommendation=data.get("recommendation", ""),
+        )
+        return {"critic_report": report}
+
+    except Exception:
+        return run_critic(subsumption_result, structural_nodes, query)
+</code>
+
+main.py:
+<code>
+"""
+Legal Knowledge Extraction & Norm-Matching System
+Entry point — runs the full pipeline or launches the Streamlit UI.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+# Ensure src is on the path
+sys.path.insert(0, str(Path(__file__).parent / "src"))
+
+
+def run_pipeline(law_file: str, query: str | None = None):
+    """Execute the full legal pipeline end-to-end."""
+    from orchestration.graph import build_pipeline_graph
+    from orchestration.state import PipelineState
+
+    print("=" * 60)
+    print("  Legal Knowledge Extraction & Norm-Matching System")
+    print("=" * 60)
+
+    initial_state = PipelineState(
+        raw_text="",
+        law_file=law_file,
+        query=query or "",
+        version="v1",
+        structural_nodes=[],
+        concept_nodes=[],
+        matched_norms=[],
+        subsumption_result=None,
+        messages=[],
+    )
+
+    graph = build_pipeline_graph()
+    result = graph.invoke(initial_state)
+
+    print("\n[Pipeline Complete]")
+    if result.get("subsumption_result"):
+        print(f"\nVerdict: {result['subsumption_result']['verdict']}")
+        print(f"Reasoning: {result['subsumption_result']['reasoning']}")
+
+    return result
+
+
+def launch_ui():
+    """Launch the Streamlit dashboard."""
+    import subprocess
+    subprocess.run(
+        ["streamlit", "run", "src/ui/app.py", "--server.port", "8501"],
+        check=True,
+    )
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(
+        description="Legal Knowledge Extraction & Norm-Matching System"
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["pipeline", "ui"],
+        default="ui",
+        help="Run mode: 'pipeline' for CLI, 'ui' for Streamlit dashboard",
+    )
+    parser.add_argument("--law-file", default="data/sample_law_v1.txt")
+    parser.add_argument("--query", default=None, help="Legal query to evaluate")
+
+    args = parser.parse_args()
+
+    if args.mode == "pipeline":
+        run_pipeline(args.law_file, args.query)
+    else:
+        launch_ui()
+</code>
+
+state.py:
+<code>
+"""
+Orchestration State — TypedDict schema for the LangGraph state machine.
+All agents read from and write to this shared state object.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, TypedDict
+
+
+# ─────────────────────────────────────────────
+#  Domain Models
+# ─────────────────────────────────────────────
+
+@dataclass
+class StructuralNode:
+    """A single node in the legal hierarchy tree."""
+    node_id: str                      # e.g. "§280_Abs1_Satz1"
+    node_type: str                    # Gesetz | Abschnitt | Paragraph | Absatz | Satz
+    text: str
+    parent_id: Optional[str]
+    depth: int
+    version_tag: str = "v1"
+    effective_date: str = "2019-01-01"
+    is_amended: bool = False
+    embedding: Optional[List[float]] = None
+
+    def to_dict(self) -> Dict:
+        return {
+            "node_id": self.node_id,
+            "node_type": self.node_type,
+            "text": self.text,
+            "parent_id": self.parent_id,
+            "depth": self.depth,
+            "version_tag": self.version_tag,
+            "effective_date": self.effective_date,
+            "is_amended": self.is_amended,
+        }
+
+
+@dataclass
+class ConceptNode:
+    """An extracted legal concept from a structural node."""
+    concept_id: str
+    source_node_id: str
+    concept_type: str           # Tatbestandsmerkmal | Rechtsfolge | Verweis
+    sub_type: str               # SubjectRequirement | Obligation | Sanction | ...
+    text: str
+    confidence: float
+    cross_references: List[str] = field(default_factory=list)
+    embedding: Optional[List[float]] = None
+
+    def to_dict(self) -> Dict:
+        return {
+            "concept_id": self.concept_id,
+            "source_node_id": self.source_node_id,
+            "concept_type": self.concept_type,
+            "sub_type": self.sub_type,
+            "text": self.text,
+            "confidence": self.confidence,
+            "cross_references": self.cross_references,
+        }
+
+
+@dataclass
+class VersionDiff:
+    """Result of comparing two law versions."""
+    added_norms: List[str]
+    deleted_norms: List[str]
+    amended_norms: List[Dict]    # [{node_id, old_text, new_text, impact_level}]
+    unchanged_norms: List[str]
+    update_plan: List[Dict]      # [{op, node_id, reason}]
+
+
+@dataclass
+class SubsumptionResult:
+    """Final verdict from the Hierarchical Subsumption engine."""
+    verdict: str                         # Ja/Nein/Unklar
+    confidence: float
+    reasoning_chain: List[Dict]          # [{step, norm_id, analysis}]
+    cited_norms: List[str]
+    open_questions: List[str]
+    sachverhalt_summary: str = ""
+
+
+@dataclass
+class CriticReport:
+    """Quality assessment from the Critic Agent."""
+    quality_score: float
+    completeness: int
+    correctness: int
+    consistency: int
+    citation_accuracy: int
+    error_sources: List[str] = field(default_factory=list)
+    recommendation: str = ""
+
+
+# ─────────────────────────────────────────────
+#  LangGraph State TypedDict
+# ─────────────────────────────────────────────
+
+class PipelineState(TypedDict, total=False):
+    """Shared state flowing through all LangGraph nodes."""
+
+    # ── Input
+    raw_text: str
+    law_file: str
+    query: str                              # User's Sachverhalt
+    version: str                            # "v1" or "v2"
+    target_date: Optional[str]              # For Legal Time Travel
+
+    # ── Stage 1: Structure
+    structural_nodes: List[StructuralNode]
+    hierarchy_tree: Dict[str, Any]
+
+    # ── Stage 2: Concepts
+    concept_nodes: List[ConceptNode]
+    cross_references: List[Dict]
+
+    # ── Stage 3: Versioning
+    version_diff: Optional[VersionDiff]
+    raw_text_v2: Optional[str]
+
+    # ── Stage 4: Matching & Verdict
+    matched_norms: List[StructuralNode]
+    subsumption_result: Optional[SubsumptionResult]
+    critic_report: Optional[CriticReport]
+
+    # ── Routing
+    current_stage: str
+    error: Optional[str]
+    messages: List[Dict]                    # Chat history for UI
+</code>
+
+tasks.yaml:
+<code>
+# ============================================================
+#  Legal Agent System — Task Definitions
+#  Defines the four pipeline stages and their parameters.
+# ============================================================
+
+pipeline:
+  name: "Legal Knowledge Extraction Pipeline"
+  version: "1.0.0"
+  description: >
+    Full pipeline from raw legal text → structured knowledge graph →
+    concept extraction → norm matching → subsumption verdict.
+
+stages:
+
+  stage_1_ingestion:
+    name: "Digital Twin — Ingestion & Parsing"
+    agent: extractor_agent
+    description: >
+      Scrape or load a legal document and build the Structural Tree.
+      Every sentence receives a machine-readable ID in the graph.
+    inputs:
+      - raw_text: "str — raw legal text or PDF path"
+      - version_tag: "str — e.g. 'v1', 'v2', '2019-01-01'"
+    outputs:
+      - structural_nodes: "List[StructuralNode]"
+      - hierarchy_tree: "Dict — nested JSON tree"
+    chunking:
+      strategy: "recursive_paragraph"
+      max_chunk_tokens: 512
+      overlap_tokens: 64
+    retry_policy:
+      max_retries: 3
+      backoff_seconds: 2
+
+  stage_2_enrichment:
+    name: "Semantic Enrichment — Concept Extraction"
+    agent: concept_extractor_agent
+    description: >
+      LLM-agents extract Tatbestandsmerkmale and Rechtsfolge from each
+      structural node, turning dead text into a Living Knowledge Graph.
+    inputs:
+      - structural_nodes: "List[StructuralNode] from stage_1"
+    outputs:
+      - concept_nodes: "List[ConceptNode]"
+      - cross_references: "List[CrossReference]"
+    embedding:
+      model: "text-embedding-3-small"
+      dimensions: 1536
+      batch_size: 32
+    vector_db:
+      collection: "legal_concepts"
+      distance_metric: "cosine"
+
+  stage_3_versioning:
+    name: "Legal Time Machine — Version Control"
+    agent: versioning_agent
+    description: >
+      Compare law versions. Update the Knowledge Graph only for changed
+      sections, preserving historical snapshots for Legal Time Travel.
+    inputs:
+      - nodes_v1: "List[StructuralNode] — previous version"
+      - nodes_v2: "List[StructuralNode] — new version"
+    outputs:
+      - diff_report: "VersionDiff"
+      - update_plan: "List[GraphUpdateOp]"
+    diff_strategy:
+      algorithm: "myers_diff"
+      granularity: "sentence"  # or "absatz" or "paragraph"
+      semantic_threshold: 0.92  # cosine similarity below this = "changed"
+
+  stage_4_subsumption:
+    name: "Automated Subsumption — Decision Engine"
+    agent: norm_matcher_agent
+    critic: critic_agent
+    description: >
+      User submits a Sachverhalt (fact pattern). Agents retrieve relevant
+      norms via hybrid BM25+vector search, then apply Hierarchical
+      Subsumption to produce an auditable verdict.
+    inputs:
+      - sachverhalt: "str — user's fact pattern"
+      - target_date: "str — date for Legal Time Travel (optional)"
+      - top_k_norms: 10
+    outputs:
+      - subsumption_result: "SubsumptionResult"
+      - critic_report: "CriticReport"
+    retrieval:
+      strategy: "hybrid"
+      bm25_weight: 0.4
+      vector_weight: 0.6
+      rerank: true
+      rerank_model: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+
+evals:
+  accuracy_threshold: 0.85
+  critic_score_threshold: 75
+  test_cases_path: "evals/test_cases.json"
+  metrics:
+    - norm_retrieval_recall@5
+    - norm_retrieval_precision@5
+    - subsumption_correctness
+    - critic_score_avg
+    - verdict_accuracy
+</code>
+
